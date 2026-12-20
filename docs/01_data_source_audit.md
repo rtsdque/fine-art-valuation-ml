@@ -59,7 +59,7 @@
 | Source | Why |
 |---|---|
 | **Sotheby's website** | Terms of use (last modified 26 April 2019), §4(d), prohibit "data mining, spidering, 'screen scraping,' 'database scraping,' harvesting of catalogue information … or any other automatic means of obtaining information". Use is limited to personal, non-commercial purposes |
-| **Christie's website** | The server blocks AI and automated tools: both our search tool and our page fetcher were refused. We could not read its terms automatically. *Action for you: read Christie's Terms of Use in your own browser and note what it says about automated access (it's a good exercise in reading terms of use).* |
+| **Christie's website** | The terms of use, which the project owner read in a browser on 20 December 2026, prohibit any automatic *or manual* tool or process used to "data mine or scrape any of the content", or to recreate any substantial portion of the site. They also forbid caching or archiving content. The server additionally blocks AI and automated tools |
 | **Bonhams website** | "Conditions of Website use": "you may not reproduce or permit anyone else to reproduce such material without our prior written consent". It claims copyright in its descriptions and photographs |
 | **Phillips website** | No terms of use are linked from the site (only privacy, cookie and modern-slavery policies). With unclear terms, we stay out |
 | **Kaggle: "Million Dollar Art Market Dataset"** | No licence, and its data was scraped from Masterworks |
@@ -129,7 +129,45 @@ Tier 4  Recent validation (optional)         about 100-300 lots hand-collected f
 
 ---
 
-## 7. References for this audit
+## 7. Round 2: more sources checked (20 December 2026)
+
+These sources were suggested by a web search. Each was checked against its own terms and its own data.
+
+| Source | Cost | What it offers | Verdict | Why |
+|---|---|---|---|---|
+| **FindArtInfo API** | Free key: 1,000 records a month. Paid plans from $17.95 a month | 14.1m results from 776 houses, with estimates, price basis and currency | ✗ Ruled out | Its API terms (revised 17 December 2026), §5.1(d), forbid using results to train or evaluate a machine learning model or to build a training dataset. §4.1 limits keeping results to 24 hours. Free keys hide sold prices except for each artist's 3 most recent lots. **The ban on ML use applies to paid plans as well** |
+| **Art Market API** | 100 free credits; paid tiers | Claims sold and offered lots since 2001 | ✗ Ruled out | The free tier is far too small. Its own figures contradict each other: the homepage claims "50M+ records", its market page shows 286,952, it reports Q1 2026 volume at $39.0m, and its "2005" contains one lot. Its largest sources are houses whose terms forbid collection, and it doesn't say where its data comes from |
+| **GitHub: marcusrprojects/What-Makes-Art-Valuable** | Free | A few thousand Christie's and Sotheby's lots | ✗ Ruled out | The repository describes itself as Selenium scraping of both houses. No licence |
+| **GitHub: lucienxshi/art_auction_valuation** | Free | Notebooks only (2018) | ✗ Ruled out | Contains no data. No licence |
+| **AppraiSet** (full details, from the authors' 2025 paper) | Free; CC BY 4.0 on Mendeley | 10,016 lots (from 31,000 collected), 4,329 artists, mixed media. **Includes unsold lots** (about 20%) | ⚠ Not for core use | Built with a web scraper from auction houses the authors keep anonymous, because they say collecting the data "is not encouraged". The paper says the data is available on request for non-commercial use, which conflicts with the open licence. No sale dates or dimensions are documented, so it can't support time-based validation |
+| **MutualArt** | Free account | Follow artists, alerts | ✗ Ruled out | The free tier excludes historical results |
+| **Artnet Price Database** | From about $42.50 for 30 days (1,000 results) | Broad coverage | ✗ Ruled out | Paid. Consumer subscriptions are for looking up results, not for bulk extraction |
+| **Artprice** | Subscription | Broad coverage | ✗ Ruled out | Paid |
+| **Wikidata sale prices** | CC0 | 193 paintings with a recorded price | ✗ Not for training | Too few. Might serve as a sanity check on top-end prices |
+
+### What this round shows
+
+- **No free, legal, long-period dataset of Modern & Contemporary auction results exists.** Auction records are the core asset of both the auction houses and the data companies. Even paid access usually excludes ML training, and FindArtInfo says so explicitly.
+- **For ML use there are three legitimate routes:**
+  1. open research datasets (which is what this audit found);
+  2. written permission from a data source;
+  3. an institutional data licence that includes text-and-data-mining rights.
+
+### Permission requests (a parallel track)
+
+Free to send, unlikely to succeed, but a big payoff if one does. If a source agrees, its data plugs into the same schema.
+
+| To | What to ask for | Why it might work |
+|---|---|---|
+| Bonhams | Permission to use published results for a non-commercial, open-source educational project | Its terms invite written requests |
+| Phillips | The same | It publishes no terms of use |
+| Christie's | The same, or a small sample dataset | It's the target audience, and asking well is itself a good introduction |
+| Lee et al. (figshare authors) | Whether they have data after 2012, or data on non-living artists | Researchers often hold more than they publish |
+| AppraiSet authors (Oxford) | The full 31,000-lot set with sale dates, under their stated licence | It would add recent data with unsold lots |
+
+---
+
+## 8. References for this audit
 
 - Lee, K. et al. (2024). *Buying a Work of Art or an Artist? Exploring the Impact of Visual and Social Features on Art Prices* [dataset]. figshare. <https://doi.org/10.6084/m9.figshare.24746268.v1>. CC BY 4.0.
 - Getty Research Institute. *CSV exports of the Getty Provenance Index*. <https://github.com/thegetty/provenance-index-csv>. CC0.
@@ -140,3 +178,8 @@ Tier 4  Recent validation (optional)         about 100-300 lots hand-collected f
 - Kaggle listings checked: [Million Dollar Art Market Dataset](https://www.kaggle.com/datasets/amaboh/masterworks-top-10-1m-artists-20182022), [Art Price Dataset](https://www.kaggle.com/datasets/flkuhm/art-price-dataset).
 - *Deep Learning for Art Market Valuation* (2025). arXiv:2512.23078.
 - Met Museum open access: <https://github.com/metmuseum/openaccess>.
+- FindArtInfo, *API Terms* (revised 17 December 2026): <https://findartinfo.com/api-terms>. *Art Market Data API*: <https://findartinfo.com/developers/art-market-data>.
+- Art Market API, *Market metrics*: <https://artmarketapi.com/market>. *Terms of Service* (updated 14 November 2026): <https://artmarketapi.com/terms>.
+- von Davier, T. S., Van Kleek, M. & Shadbolt, N. (2025). "AppraiSet: Discussions on a New Art Dataset." *Contemporary Aesthetics*, Special Volume 13. <https://contempaesthetics.org/2025/07/14/appraiset-discussions-on-a-new-art-dataset/>.
+- GitHub repositories checked: [marcusrprojects/What-Makes-Art-Valuable](https://github.com/marcusrprojects/What-Makes-Art-Valuable), [lucienxshi/art_auction_valuation](https://github.com/lucienxshi/art_auction_valuation).
+- Price database pages: [MutualArt](https://www.mutualart.com/Price-Database), [Artnet](https://www.artnet.com/price-database).
