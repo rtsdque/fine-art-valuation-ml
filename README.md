@@ -58,6 +58,10 @@ More folders (`src/`, `data/`, `notebooks/`, `app/`) arrive as each phase needs 
 - **Not committed to this repository:** raw or scraped data, licensed data, or copyrighted images. The repository holds code, documentation, and scripts to rebuild the dataset from its sources.
 - Images shown in the app are public-domain (museum open-access) or linked to their source.
 
+## License
+
+The code is released under the [MIT License](LICENSE). Data from third-party sources remains subject to each source's own terms.
+
 ## Disclaimer
 
 This is an independent educational project. It is not affiliated with or endorsed by Christie's, Sotheby's, Phillips, Bonhams, or any data provider named here. Valuations are statistical estimates for research and learning. They are **not appraisals and not financial or investment advice.**
