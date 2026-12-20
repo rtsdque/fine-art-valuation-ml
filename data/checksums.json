@@ -1,0 +1,56 @@
+{
+  "getty_goupil": {
+    "goupil.csv": {
+      "bytes": 55018334,
+      "downloaded_utc": "2026-12-20T23:20:23Z",
+      "md5": "e1db42f8466eed6b513fa878832c1783",
+      "publisher_md5_verified": false,
+      "sha256": "c204c6f953df8242aa62074cd87da00c73b4dd632446bf12815aaf4fd2abb07e",
+      "url": "https://jpgt-or-prd-provenance-index-csv.s3.us-west-2.amazonaws.com/goupil/goupil.csv"
+    }
+  },
+  "getty_knoedler": {
+    "knoedler.csv": {
+      "bytes": 18060930,
+      "downloaded_utc": "2026-12-20T23:20:26Z",
+      "md5": "574541ff67bd96e304ffac3a228ea371",
+      "publisher_md5_verified": false,
+      "sha256": "aeb2e5c283f819f50d47cd3ae6e12c80002deb9c09579b849aacf4151701b77b",
+      "url": "https://jpgt-or-prd-provenance-index-csv.s3.us-west-2.amazonaws.com/knoedler/knoedler.csv"
+    }
+  },
+  "lee2024_figshare": {
+    "README.md": {
+      "bytes": 715,
+      "downloaded_utc": "2026-12-20T23:20:18Z",
+      "md5": "4d98fff0c338df56a6f59c2fe52660ed",
+      "publisher_md5_verified": true,
+      "sha256": "060ed55689863139f243ce5aff498c3442869baa2464c4d913725a3655b8d614",
+      "url": "https://ndownloader.figshare.com/files/43477989"
+    },
+    "README.txt": {
+      "bytes": 683,
+      "downloaded_utc": "2026-12-20T23:20:19Z",
+      "md5": "f3f2b96313a4f98b754242d9e0604b5f",
+      "publisher_md5_verified": true,
+      "sha256": "e86980014160b3b36416f7447db151c3216979d8562906adf457cacefd71f9c1",
+      "url": "https://ndownloader.figshare.com/files/43477986"
+    },
+    "df_for_ml_improved_up_to_2012.csv": {
+      "bytes": 21309253,
+      "downloaded_utc": "2026-12-20T23:20:17Z",
+      "md5": "88f6fbe8ec68929d81c84c811ede04f8",
+      "publisher_md5_verified": true,
+      "sha256": "cd3a1a8d3cb0d02367a1c33a12722ab3133e00bd055494f15cfe2a9a84bdd3ef",
+      "url": "https://ndownloader.figshare.com/files/43477953"
+    },
+    "transactions.csv": {
+      "bytes": 56466761,
+      "downloaded_utc": "2026-12-20T23:20:15Z",
+      "md5": "0bb7b48cfd3d2a875c3aba676e4b96b7",
+      "publisher_md5_verified": true,
+      "sha256": "c481c9e0402f0097bf8a495c4b4bf79b1ff1ff859432e9e6581cb4bac9cef83b",
+      "url": "https://ndownloader.figshare.com/files/43477992"
+    }
+  }
+}

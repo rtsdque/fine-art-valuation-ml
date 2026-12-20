@@ -46,5 +46,8 @@ desktop.ini
 .vscode/
 .idea/
 
+# --- Private drafts (outreach emails) ---
+outreach/
+
 # --- Claude Code local settings ---
 .claude/settings.local.json

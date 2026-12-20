@@ -20,7 +20,10 @@
    - Its **Sales Catalogs** record each lot's *outcome* (sold, bought in, passed, withdrawn) along with estimates. That is a genuine dataset for the sold/unsold classifier.
    - The **Goupil and Knoedler** dealer stock books (1846–1970) cover the Impressionist and Modern era with purchase and sale prices, which suits the long-run price index.
 4. **Free APIs cover the enrichment data:** artist features (Wikidata, Wikipedia pageviews, museum collections) and macro data (FRED).
-5. **There are three honest gaps.** No free dataset covers auction results after 2012 at scale. The modern auction data covers living artists only. The modern data appears to contain sold lots only. Section 5 sets out how we handle each.
+5. **There are three honest gaps.** No free dataset covers auction results after 2015 at scale. The modern auction data covers living artists only. The modern data appears to contain sold lots only. Section 5 sets out how we handle each.
+   - *Update after profiling: the third gap turned out smaller than feared. The full transaction file includes bought-in lots from 2007 onward. See the [data profile](02_data_profile.md).*
+
+**Decision (20 December 2026): Option C, two wings.** A contemporary wing (Lee et al.) and a historical wing (Getty), linked by ULAN and Wikidata. Three rounds of searching (Sections 3 and 7) found no free, legal, long-period auction dataset for Modern & Contemporary art.
 
 **The framing for a presentation:** the pipeline is the product. It is trained and validated on open data, and an auction house's own records (with unsold lots, guarantees and recent sales) would plug straight in.
 
@@ -97,7 +100,7 @@ We will add a `DATA_SOURCES.md` file listing each source, its licence, version, 
 |---|---|---|
 | **No free auction data after 2012** | Model A learns the 1996–2012 market. "Today's value" can't be estimated directly | **(a)** Present the model as validated on 1996–2012, with the last years held out. **(b)** In Model C, carry the index forward to 2026 using publicly reported market totals (Art Basel & UBS reports, house annual results), with wide uncertainty bands. **(c)** Optionally, hand-collect a small 2013–2026 validation set (about 100–300 lots) from **news reports** of sale results, citing each one |
 | **The modern data covers living artists only** | The core model is really "Contemporary (living artists)", not the whole Modern & Contemporary segment | Impressionist & Modern is covered through the Goupil and Knoedler dealer data (historical prices, long-run index) and the optional recent validation set. **This narrows the segment, and needs your approval** |
-| **The modern data appears to contain sold lots only** (to be confirmed when the data is profiled) | Model B can't be trained on modern sales, and we can't correct for selection directly | Train Model B on the Getty Sales Catalogs, which record real bought-in lots and estimates. Then study how its main finding (more aggressive estimates mean more lots go unsold) carries over. Be explicit about this in the write-up |
+| **The modern data appears to contain sold lots only** (to be confirmed when the data is profiled). *Update: profiling found about 21,500 unpriced lots with estimates, almost all from 2007 onward, which behave like bought-in lots. Model B can train on 2008–2015. See the [data profile](02_data_profile.md)* | Model B can't be trained on modern sales, and we can't correct for selection directly | Train Model B on the Getty Sales Catalogs, which record real bought-in lots and estimates. Then study how its main finding (more aggressive estimates mean more lots go unsold) carries over. Be explicit about this in the write-up |
 | **No guarantee or irrevocable-bid flags** | One important feature is missing | Name it as a limitation, and design the schema with a `guarantee_type` field so auction-house data could fill it |
 | **Images are copyrighted or unavailable** | No visual model trained on raw images | Use the precomputed visual features in the figshare data. The front end shows images only where they are public domain |
 
