@@ -420,6 +420,7 @@ Assumes about 8–10 hours a week. Every phase ends with three things:
 - Renneboog & Spaenjers (2013), "Buying Beauty: On Prices and Returns in the Art Market," *Management Science*.
 - Korteweg, Kräussl & Verwijmeren (2016), "Does It Pay to Invest in Art? A Selection-Corrected Returns Perspective," *Review of Financial Studies*.
 - Goetzmann, Renneboog & Spaenjers (2011), "Art and Money," *American Economic Review* (Papers & Proceedings).
+- Li, Ma & Renneboog (2024), "In Art We Trust," *Management Science*. How provenance (ownership history, exhibitions, literature, certification) changes the probability of a sale, the price and later returns.
 - Heckman (1979), "Sample Selection Bias as a Specification Error," *Econometrica*. The foundation for Phase 5.
 
 **Books:**

@@ -44,12 +44,15 @@
 |---|---|---|---|
 | Wikidata SPARQL | CC0, no key needed | Artist birth and death dates, nationality, movements, exhibitions, awards, IDs for linking other sources | ✓ HTTP 200 |
 | Wikimedia Pageviews API | Free, no key (requires a descriptive User-Agent) | Monthly Wikipedia pageviews, as a fame proxy. Data starts mid-2015, so it can't be used as a point-in-time feature for 1996–2012 sales | ✓ HTTP 200 |
+| MoMA collection data ([GitHub](https://github.com/MuseumofModernArt/collection)) | CC0, updated regularly (latest 15 December 2026); images not included | `artists.csv` and `artworks.csv`: artist gender, nationality, birth and death dates; works held, as a reputation proxy | ✓ repository active |
+| Getty ULAN (Union List of Artist Names) | ODC-By 1.0 (attribution) | Standard artist names, variant spellings, dates, nationalities and roles. Linked from Wikidata (property P245) | ✓ per-record JSON works (e.g. Monet, 500019484). ⚠ the SPARQL endpoint returned "not found" |
 | Met Museum open-access CSV ([GitHub](https://github.com/metmuseum/openaccess)) | CC0, updated weekly | Object records, used to count each artist's works in the collection | ✓ repository active |
 | Met Museum API | Free, no key | Object lookups work, but the search endpoint returned **410 Gone**. Use the CSV instead | ⚠ partly |
 | Art Institute of Chicago API | CC0 data, no key | Artworks, artists, public-domain images | ✓ HTTP 200 |
 | Cleveland Museum of Art API | CC0, no key | Artworks, public-domain images | ✓ HTTP 200 |
 | FRED (St. Louis Fed) | Free CSV endpoint, no key | CPI, Treasury yields, the S&P 500 index, exchange rates | ✓ HTTP 200 (CPI from 1947) |
 | Bank of England, "A Millennium of Macroeconomic Data" | Free download | UK prices, interest rates and exchange rates back to the 1200s, for Goupil, Knoedler and the catalogues | Phase 2 |
+| World Bank Open Data API | CC BY 4.0, no key needed | GDP, inflation and other country-level indicators, for the art-market regions (US, UK, China, France) | ✓ HTTP 200 |
 | World Inequality Database | Free | Wealth shares of the top 1% and 0.1% | Phase 6 |
 
 ---
@@ -145,6 +148,16 @@ These sources were suggested by a web search. Each was checked against its own t
 | **Artprice** | Subscription | Broad coverage | ✗ Ruled out | Paid |
 | **Wikidata sale prices** | CC0 | 193 paintings with a recorded price | ✗ Not for training | Too few. Might serve as a sanity check on top-end prices |
 
+### Round 3: the final candidates
+
+| Source | What it offers | Verdict | Why |
+|---|---|---|---|
+| **Kaggle competition "The Price of Art"** | "Predict the price of art as realized in auctions" | ✗ Can't verify | The data and rules are visible only after signing in to Kaggle, and no public description of its host or data source turned up. Competition data is usually licensed for use in the competition only. *The project owner could check the Rules tab while signed in* |
+| **GitHub: zrottman/art_auction** | 53,034 painting lots, 1986–2023, 141 blue-chip artists, **with estimates and bought-in flags** | ✗ Not for data; ✓ worth reading | The data isn't published, and the target site sits in an unpublished config file, so we can't check its terms. There's no licence, so the code can't be reused, but its write-up on parsing dimensions and dates and merging with MoMA data is useful reading for Phase 2 |
+| **Li, Ma & Renneboog (2024), "In Art We Trust," *Management Science*** | Provenance raises the probability of a sale by up to 4% and hammer prices by up to 54% | ✗ Not a data source; ✓ key reference | We found no public release of its auction-catalogue data. It directly supports the provenance features and Model B |
+| **Aubry, Kräussl, Manso & Spaenjers (2020), "Machines and Masterpieces," HAL working paper** | ML on about 1 million painting auctions | ✗ Not a data source; ✓ already in the reading list | This is the working-paper version of "Biased Auctioneers" (*Journal of Finance*, 2023), which uses proprietary data |
+| **Hugging Face: pandorlabs/art-auction-results** | 68,467 **sold** lots, 11 May to 5 November 2026, from Christie's, Sotheby's, Phillips, Bonhams, Artcurial, Piasa, Millon and Drouot houses. Includes estimates, hammer and premium prices, dimensions, medium and artist data | ⚠ Not for core use | **(1)** It was compiled from the auction houses' websites, whose terms forbid automated collection, and the publisher sells datasets for each house. Using it would bring back, at one remove, the scraping we've ruled out. **(2)** Its CC BY-NC-ND 4.0 licence forbids sharing *adapted* versions (cleaned data, derived features), which conflicts with an open pipeline. **(3)** Sold lots only, six months, every category mixed together |
+
 ### What this round shows
 
 - **No free, legal, long-period dataset of Modern & Contemporary auction results exists.** Auction records are the core asset of both the auction houses and the data companies. Even paid access usually excludes ML training, and FindArtInfo says so explicitly.
@@ -183,3 +196,9 @@ Free to send, unlikely to succeed, but a big payoff if one does. If a source agr
 - von Davier, T. S., Van Kleek, M. & Shadbolt, N. (2025). "AppraiSet: Discussions on a New Art Dataset." *Contemporary Aesthetics*, Special Volume 13. <https://contempaesthetics.org/2025/07/14/appraiset-discussions-on-a-new-art-dataset/>.
 - GitHub repositories checked: [marcusrprojects/What-Makes-Art-Valuable](https://github.com/marcusrprojects/What-Makes-Art-Valuable), [lucienxshi/art_auction_valuation](https://github.com/lucienxshi/art_auction_valuation).
 - Price database pages: [MutualArt](https://www.mutualart.com/Price-Database), [Artnet](https://www.artnet.com/price-database).
+- Kaggle competition *The Price of Art*: <https://www.kaggle.com/competitions/the-price-of-art>.
+- zrottman, *art_auction*: <https://github.com/zrottman/art_auction>.
+- Li, Y., Ma, X. & Renneboog, L. (2024). "In Art We Trust." *Management Science*. <https://doi.org/10.1287/mnsc.2022.4633>.
+- Aubry, M., Kräussl, R., Manso, G. & Spaenjers, C. (2020). "Machines and Masterpieces: Predicting Prices in the Art Auction Market." HAL working paper hal-02896049. <https://ideas.repec.org/p/hal/wpaper/hal-02896049.html>.
+- PandorLabs, *Art and Collectibles Auction Results, May to Nov 2026* (CC BY-NC-ND 4.0): <https://huggingface.co/datasets/pandorlabs/art-auction-results>.
+- MoMA collection data: <https://github.com/MuseumofModernArt/collection>. Getty ULAN: <https://vocab.getty.edu/ulan/>. World Bank API: <https://api.worldbank.org/v2/>.
