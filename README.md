@@ -6,7 +6,7 @@
 - how likely it is to sell
 - what it might be worth in the future, discounted back to today
 
-> **Status:** Phase 0 (project overview and roadmap) complete. Phase 1 (data sourcing and database design) is next.
+> **Status:** Phase 1 (data sourcing and database design) in progress. The [data source audit](docs/01_data_source_audit.md) is done.
 
 ---
 
@@ -27,7 +27,7 @@ The models are benchmarked against auction-house pre-sale estimates. An estimate
 | # | Phase | Status |
 |---|---|---|
 | 0 | Orientation: market primer, system design, roadmap | ✅ Done |
-| 1 | Data sourcing and database design | ⏳ Next |
+| 1 | Data sourcing and database design | 🔄 In progress (source audit done) |
 | 2 | Cleaning and feature engineering | |
 | 3 | Exploratory analysis and market index | |
 | 4 | Fair value model (regression) | |
