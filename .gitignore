@@ -1,0 +1,50 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Data: never committed (see README "Data policy") ---
+data/raw/
+data/interim/
+data/processed/
+data/external/
+data/images/
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.db
+
+# --- Models and experiment tracking ---
+mlruns/
+mlartifacts/
+*.pkl
+*.joblib
+*.cbm
+*.onnx
+
+# --- Notebooks ---
+.ipynb_checkpoints/
+
+# --- Front end (Phase 8) ---
+node_modules/
+.next/
+
+# --- OS and editors ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# --- Claude Code local settings ---
+.claude/settings.local.json

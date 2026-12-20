@@ -1,0 +1,63 @@
+# Fine Art Valuation with Machine Learning
+
+**An end-to-end machine learning system that values Modern & Contemporary paintings from free, public data.** For any work, it estimates three things:
+
+- what the work would fetch at auction today
+- how likely it is to sell
+- what it might be worth in the future, discounted back to today
+
+> **Status:** Phase 0 (project overview and roadmap) complete. Phase 1 (data sourcing and database design) is next.
+
+---
+
+## What it does
+
+| Component | Question it answers | Approach |
+|---|---|---|
+| **Model A: Fair value** | What would this work fetch at auction today? | Hedonic regression → gradient boosting → hierarchical models, with prediction intervals and SHAP explanations |
+| **Model B: Sell-through** | How likely is this lot to sell at this estimate? | Calibrated classification, with a correction for selection bias |
+| **Model C: Market index** | How has this segment moved, and where might it go? | Hedonic and repeat-sales indices, forecast from macro drivers (rates, equities, inflation, wealth) |
+| **Model D: Valuation engine** | What is the work worth as a holding, net of costs and risk? | DCF-style Monte Carlo: future sale price, minus selling and holding costs, discounted at a risk- and illiquidity-adjusted rate |
+| **Front end** | | Search, a page for each painting with its valuation and price drivers, side-by-side comparison, market dashboard |
+
+The models are benchmarked against auction-house pre-sale estimates. An estimate-free version gives an independent second opinion and shows where estimates have historically been too high or too low.
+
+## Roadmap
+
+| # | Phase | Status |
+|---|---|---|
+| 0 | Orientation: market primer, system design, roadmap | ✅ Done |
+| 1 | Data sourcing and database design | ⏳ Next |
+| 2 | Cleaning and feature engineering | |
+| 3 | Exploratory analysis and market index | |
+| 4 | Fair value model (regression) | |
+| 5 | Sell-through model (classification) | |
+| 6 | Valuation engine (DCF-style) | |
+| 7 | Backend API and model serving | |
+| 8 | Front end | |
+| 9 | Validation, model card and presentation | |
+
+The full plan is in [docs/00_project_overview.md](docs/00_project_overview.md).
+
+## Learning track
+
+This project doubles as a structured course in applied machine learning and art-market economics. Each phase ends with a quiz (multiple choice and short response), graded with written feedback, in [`learning/`](learning/).
+
+## Repository layout
+
+```
+docs/       Project overview, phase write-ups, methodology notes
+learning/   End-of-phase quizzes with graded feedback
+```
+
+More folders (`src/`, `data/`, `notebooks/`, `app/`) arrive as each phase needs them.
+
+## Data policy
+
+- Built **only from free, publicly accessible sources**, used in line with each source's terms of use.
+- **Not committed to this repository:** raw or scraped data, licensed data, or copyrighted images. The repository holds code, documentation, and scripts to rebuild the dataset from its sources.
+- Images shown in the app are public-domain (museum open-access) or linked to their source.
+
+## Disclaimer
+
+This is an independent educational project. It is not affiliated with or endorsed by Christie's, Sotheby's, Phillips, Bonhams, or any data provider named here. Valuations are statistical estimates for research and learning. They are **not appraisals and not financial or investment advice.**
