@@ -1,0 +1,59 @@
+source_id,raw_key,object_category
+lee2024_figshare,4,painting
+lee2024_figshare,paintings,painting
+lee2024_figshare,works on paper,work_on_paper
+lee2024_figshare,1,photograph
+lee2024_figshare,photographs,photograph
+lee2024_figshare,2,print
+lee2024_figshare,prints,print
+lee2024_figshare,3,sculpture
+lee2024_figshare,sculpture,sculpture
+lee2024_figshare,5,other
+lee2024_figshare,6,other
+lee2024_figshare,other,other
+lee2024_figshare,miniatures,other
+lee2024_figshare,furniture,decorative_art
+lee2024_figshare,lighting,decorative_art
+lee2024_figshare,ceramics,decorative_art
+lee2024_figshare,textiles,decorative_art
+lee2024_figshare,jewelry,decorative_art
+lee2024_figshare,glass,decorative_art
+lee2024_figshare,metalware,decorative_art
+getty_goupil,peinture,painting
+getty_goupil,peinture (grisaille),painting
+getty_goupil,peinture (etude),painting
+getty_goupil,peinture (esquisse),painting
+getty_goupil,peinture (en largeur),painting
+getty_goupil,peinture (hauteur),painting
+getty_goupil,peinture [?],painting
+getty_goupil,pastel,work_on_paper
+getty_goupil,aquarelle,work_on_paper
+getty_goupil,aquarelle [?],work_on_paper
+getty_goupil,dessin,drawing
+getty_goupil,sculpture,sculpture
+getty_goupil,tapisserie,decorative_art
+getty_goupil,[non identifie],unknown
+getty_goupil,(missing),unknown
+getty_knoedler,painting,painting
+getty_knoedler,painting; artist,painting
+getty_knoedler,painting [?],painting
+getty_knoedler,watercolor,work_on_paper
+getty_knoedler,watercolor; artist; artist,work_on_paper
+getty_knoedler,watercolor; painting,work_on_paper
+getty_knoedler,pastel,work_on_paper
+getty_knoedler,drawing,drawing
+getty_knoedler,print,print
+getty_knoedler,photograph,photograph
+getty_knoedler,sculpture,sculpture
+getty_knoedler,painting; sculpture,other
+getty_knoedler,tapestry,decorative_art
+getty_knoedler,furniture,decorative_art
+getty_knoedler,decorative art,decorative_art
+getty_knoedler,clocks,decorative_art
+getty_knoedler,clothing,decorative_art
+getty_knoedler,book,other
+getty_knoedler,copper plate,other
+getty_knoedler,playing cards,other
+getty_knoedler,maps,other
+getty_knoedler,minerals,other
+getty_knoedler,(missing),unknown

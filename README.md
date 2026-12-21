@@ -6,7 +6,7 @@
 - how likely it is to sell
 - what it might be worth in the future, discounted back to today
 
-> **Status:** Phase 1 (data sourcing and database design) in progress. The [data source audit](docs/01_data_source_audit.md) and the [first data profile](docs/02_data_profile.md) are done.
+> **Status:** Phase 1 (data sourcing and database design) in progress. Done so far: the [data source audit](docs/01_data_source_audit.md), the [data profile](docs/02_data_profile.md) and the [database design](docs/03_database_design.md).
 
 ---
 
@@ -27,7 +27,7 @@ The models are benchmarked against auction-house pre-sale estimates. An estimate
 | # | Phase | Status |
 |---|---|---|
 | 0 | Orientation: market primer, system design, roadmap | ✅ Done |
-| 1 | Data sourcing and database design | 🔄 In progress (sources chosen, data downloaded and profiled) |
+| 1 | Data sourcing and database design | 🔄 Finishing: database built and tested; quiz next |
 | 2 | Cleaning and feature engineering | |
 | 3 | Exploratory analysis and market index | |
 | 4 | Fair value model (regression) | |
@@ -51,6 +51,8 @@ learning/        End-of-phase quizzes with graded feedback
 src/fineart/     The Python package
   ingest/        Source catalogue and checksum-verified downloader
   profiling/     Raw-data profiling (writes reports/)
+  db/            Database schema, mapping tables (seeds/), loaders (sql/) and build
+tests/           Tests that build a small sample database; no real data needed
 data/            Local data folders (contents not committed; see data/README.md)
 reports/         Generated reports (aggregates only)
 ```
@@ -66,9 +68,11 @@ uv sync
 uv run python -m fineart.ingest.download --list
 uv run python -m fineart.ingest.download --stage phase1
 uv run python -I -m fineart.profiling.profile_raw
+uv run python -I -m fineart.db.build
+uv run pytest
 ```
 
-The download is about 150 MB from figshare and the Getty, with licences listed in [DATA_SOURCES.md](DATA_SOURCES.md).
+The download is about 150 MB from figshare and the Getty, with licences listed in [DATA_SOURCES.md](DATA_SOURCES.md). The build writes `data/processed/fineart.duckdb` and a summary in [reports/db_build_summary.md](reports/db_build_summary.md).
 
 ## Data policy
 

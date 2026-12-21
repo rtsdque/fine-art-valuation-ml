@@ -1,0 +1,18 @@
+source_id,raw_key,outcome,inferred,note
+lee2024_figshare,price recorded,sold,false,
+lee2024_figshare,price missing,bought_in,true,"No price but a pre-sale estimate. Deduced, not recorded: see docs/02_data_profile.md section 3.2."
+getty_goupil,vendu,sold,false,
+getty_goupil,non vendu,unsold_in_stock,false,Never sold from stock. Not an auction buy-in.
+getty_goupil,repris,returned,false,Taken back (e.g. by the consignor or the artist).
+getty_goupil,annule,cancelled,false,
+getty_goupil,donne,given,false,
+getty_goupil,echange,exchanged,false,
+getty_goupil,perdu,lost,false,
+getty_knoedler,sold,sold,false,
+getty_knoedler,unsold,unsold_in_stock,false,Never sold from stock. Not an auction buy-in.
+getty_knoedler,returned,returned,false,
+getty_knoedler,exchanged,exchanged,false,
+getty_knoedler,expensed,written_off,false,The cost was written off as an expense.
+getty_knoedler,lost,lost,false,
+getty_knoedler,stolen,lost,false,
+getty_knoedler,destroyed,lost,false,

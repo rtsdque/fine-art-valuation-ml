@@ -1,0 +1,480 @@
+"""Build the project database from the raw downloads.
+
+Usage, from the repository root:
+
+    uv run python -I -m fineart.db.build
+
+What it does, in order:
+
+1. Converts each raw CSV to UTF-8 in data/interim/, counting records with
+   Python's csv module as an independent cross-check.
+2. Loads the reference mappings (src/fineart/db/seeds/*.csv) and the raw files
+   into a fresh DuckDB database.
+3. Maps each source onto a shared staging layout (src/fineart/db/sql/1*-3*.sql).
+4. Stops with a clear message if any raw value has no mapping. Nothing is ever
+   dropped or guessed silently.
+5. Assembles the core tables (sql/90_assemble.sql) and runs integrity checks.
+6. Writes reports/db_build_summary.md (aggregates only, safe to commit).
+
+The database is built in a temporary file and only replaces
+data/processed/fineart.duckdb once every check has passed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import duckdb
+
+from fineart.ingest.sources import get_source
+from fineart.paths import DB, INTERIM, RAW, REPORTS
+
+HERE = Path(__file__).parent
+SQL_DIR = HERE / "sql"
+SEED_DIR = HERE / "seeds"
+
+
+@dataclass(frozen=True)
+class RawTable:
+    table: str  # name of the temporary table in DuckDB
+    source_id: str  # key in fineart.ingest.sources
+    file: str
+    encoding: str
+    channel: str  # "auction" or "dealer"
+
+
+RAW_TABLES = (
+    RawTable("raw_lee", "lee2024_figshare", "transactions.csv", "cp1252", "auction"),
+    RawTable("raw_goupil", "getty_goupil", "goupil.csv", "utf-8-sig", "dealer"),
+    RawTable("raw_knoedler", "getty_knoedler", "knoedler.csv", "utf-8-sig", "dealer"),
+)
+
+
+class BuildError(RuntimeError):
+    """A check failed. The message says what to fix."""
+
+
+@dataclass
+class BuildResult:
+    db_path: Path
+    csv_records: dict[str, int] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+
+# ---------------------------------------------------------------- helpers
+
+
+def sql_path(path: Path) -> str:
+    """A file path as a SQL string literal."""
+    return "'" + path.resolve().as_posix().replace("'", "''") + "'"
+
+
+def run_sql_file(con: duckdb.DuckDBPyConnection, path: Path) -> None:
+    con.execute(path.read_text(encoding="utf-8"))
+
+
+def scalar(con: duckdb.DuckDBPyConnection, sql: str) -> object:
+    return con.execute(sql).fetchone()[0]
+
+
+def to_utf8(src: Path, dst: Path, encoding: str) -> int:
+    """Re-encode src as UTF-8 (no byte-order mark) and return its number of CSV records."""
+    text = src.read_bytes().decode(encoding)  # strict: fails loudly on bad bytes
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text(text, encoding="utf-8", newline="")
+    return sum(1 for _ in csv.reader(io.StringIO(text, newline=""))) - 1  # minus the header
+
+
+# ---------------------------------------------------------------- build steps
+
+
+def load_inputs(
+    con: duckdb.DuckDBPyConnection, raw_dir: Path, work_dir: Path, result: BuildResult
+) -> None:
+    run_sql_file(con, HERE / "schema.sql")
+
+    for seed in sorted(SEED_DIR.glob("*.csv")):
+        con.execute(
+            f"CREATE TABLE ref_{seed.stem} AS "
+            f"SELECT * FROM read_csv({sql_path(seed)}, header = true, all_varchar = true)"
+        )
+
+    for raw in RAW_TABLES:
+        src = raw_dir / raw.source_id / raw.file
+        if not src.exists():
+            raise BuildError(
+                f"Missing {src}. Download it first:\n"
+                "  uv run python -m fineart.ingest.download --stage phase1"
+            )
+        utf8 = work_dir / raw.source_id / raw.file
+        result.csv_records[raw.table] = to_utf8(src, utf8, raw.encoding)
+        con.execute(
+            f"CREATE TEMP TABLE {raw.table} AS "
+            f"SELECT * FROM read_csv({sql_path(utf8)}, header = true, all_varchar = true, "
+            "delim = ',', quote = '\"', escape = '\"')"
+        )
+
+        info = get_source(raw.source_id)
+        con.execute(
+            "INSERT INTO source VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [
+                info.key,
+                info.title,
+                info.licence,
+                info.citation,
+                info.landing_page,
+                info.wing,
+                raw.channel,
+            ],
+        )
+
+
+UNMAPPED_CHECKS = {
+    "object types with no object_category_map.csv entry": """
+        SELECT s.source_id, s.object_type_key AS raw_key, count(*) AS n
+        FROM stg s
+        ANTI JOIN ref_object_category_map c
+            ON c.source_id = s.source_id AND c.raw_key = s.object_type_key
+        GROUP BY ALL ORDER BY n DESC""",
+    "outcomes with no outcome_map.csv entry": """
+        SELECT s.source_id, s.outcome_key AS raw_key, count(*) AS n
+        FROM stg s
+        ANTI JOIN ref_outcome_map o ON o.source_id = s.source_id AND o.raw_key = s.outcome_key
+        GROUP BY ALL ORDER BY n DESC""",
+    "currencies with no currency_map.csv entry": """
+        SELECT fold(raw) AS raw_key, count(*) AS n
+        FROM (SELECT price_currency_raw AS raw FROM stg
+              UNION ALL SELECT cost_currency_raw FROM stg)
+        WHERE raw IS NOT NULL
+          AND NOT regexp_full_match(trim(raw), '[A-Z]{3}')
+          AND fold(raw) NOT IN (SELECT raw_key FROM ref_currency_map)
+        GROUP BY ALL ORDER BY n DESC""",
+    "object categories with no category_scope.csv entry": """
+        SELECT DISTINCT object_category AS raw_key
+        FROM ref_object_category_map
+        WHERE object_category NOT IN (SELECT object_category FROM ref_category_scope)""",
+}
+
+
+def check_mappings(con: duckdb.DuckDBPyConnection) -> None:
+    """Refuse to continue if any raw value has no mapping."""
+    problems = []
+    for label, sql in UNMAPPED_CHECKS.items():
+        rows = con.execute(sql).fetchall()
+        if rows:
+            listed = "\n".join(f"    {row}" for row in rows[:20])
+            problems.append(f"  {label}:\n{listed}")
+    if problems:
+        raise BuildError(
+            "Unmapped raw values. Add them to src/fineart/db/seeds/ and rebuild.\n"
+            + "\n".join(problems)
+        )
+
+
+def check_integrity(con: duckdb.DuckDBPyConnection, result: BuildResult) -> None:
+    """Checks that must pass for the database to be published."""
+    errors = []
+
+    for raw in RAW_TABLES:
+        in_csv = result.csv_records[raw.table]
+        in_duckdb = scalar(con, f"SELECT count(*) FROM {raw.table}")
+        in_event = scalar(con, f"SELECT count(*) FROM event WHERE source_id = '{raw.source_id}'")
+        if not in_csv == in_duckdb == in_event:
+            errors.append(
+                f"{raw.source_id}: {in_csv:,} CSV records, {in_duckdb:,} loaded, "
+                f"{in_event:,} events. These must be equal."
+            )
+
+    orphans = scalar(con, "SELECT count(*) FROM artwork ANTI JOIN event USING (artwork_id)")
+    if orphans:
+        errors.append(f"{orphans:,} artworks have no event.")
+
+    weak_codes = con.execute(
+        "SELECT code, currency, n_lots, agreement FROM ref_lee_est_currency "
+        "WHERE n_lots >= 20 AND agreement < 0.99"
+    ).fetchall()
+    if weak_codes:
+        errors.append(f"Lee est_currency codes with under 99% agreement: {weak_codes}")
+
+    if errors:
+        raise BuildError("Integrity checks failed:\n  " + "\n  ".join(errors))
+
+
+WARNING_CHECKS = {
+    "amounts that are not a plain number (kept as text in amount_raw)": """
+        SELECT e.source_id, m.amount_type, count(*)
+        FROM event_amount m JOIN event e USING (event_id)
+        WHERE m.amount IS NULL GROUP BY ALL ORDER BY ALL""",
+    "amounts with an unknown currency": """
+        SELECT e.source_id, m.amount_type, count(*)
+        FROM event_amount m JOIN event e USING (event_id)
+        WHERE m.currency IS NULL GROUP BY ALL ORDER BY ALL""",
+    "sold events with no usable date": """
+        SELECT source_id, count(*) FROM event
+        WHERE outcome = 'sold' AND event_year IS NULL GROUP BY ALL ORDER BY ALL""",
+}
+
+
+def collect_warnings(con: duckdb.DuckDBPyConnection, result: BuildResult) -> None:
+    for label, sql in WARNING_CHECKS.items():
+        rows = con.execute(sql).fetchall()
+        if rows:
+            result.warnings.append(f"{label}: {rows}")
+
+
+# ---------------------------------------------------------------- report
+
+
+def md_table(con: duckdb.DuckDBPyConnection, sql: str) -> str:
+    """Run a query and format the result as a Markdown table."""
+    cursor = con.execute(sql)
+    headers = [d[0] for d in cursor.description]
+    rows = cursor.fetchall()
+
+    def fmt(name: str, value: object) -> str:
+        if value is None:
+            return ""
+        if isinstance(value, bool):
+            return "yes" if value else "no"
+        if isinstance(value, float):
+            return f"{value:.1%}" if "share" in name else f"{value:,.1f}"
+        if isinstance(value, int):
+            return str(value) if "year" in name or name == "code" else f"{value:,}"
+        return str(value).replace("|", "/")
+
+    out = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
+    for row in rows:
+        cells = (fmt(h, v) for h, v in zip(headers, row, strict=True))
+        out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
+REPORT_SECTIONS = [
+    (
+        "Tables",
+        "Row counts of the core tables.",
+        """
+        SELECT 'source' AS "table", count(*) AS rows FROM source
+        UNION ALL SELECT 'artist', count(*) FROM artist
+        UNION ALL SELECT 'artist_alias', count(*) FROM artist_alias
+        UNION ALL SELECT 'sale', count(*) FROM sale
+        UNION ALL SELECT 'artwork', count(*) FROM artwork
+        UNION ALL SELECT 'event', count(*) FROM event
+        UNION ALL SELECT 'event_amount', count(*) FROM event_amount""",
+    ),
+    (
+        "Events by outcome",
+        "`inferred` marks outcomes deduced rather than recorded (the Lee bought-in lots).",
+        """
+        SELECT source_id, outcome, outcome_inferred AS inferred, count(*) AS events
+        FROM event GROUP BY ALL ORDER BY source_id, events DESC""",
+    ),
+    (
+        "The painting line",
+        "Events by scope (`src/fineart/db/seeds/category_scope.csv`). Core = paintings; "
+        "flagged = works on paper; excluded = everything else, kept but not modelled.",
+        """
+        SELECT source_id,
+               count(*) FILTER (WHERE scope = 'core')     AS core,
+               count(*) FILTER (WHERE scope = 'flagged')  AS flagged,
+               count(*) FILTER (WHERE scope = 'excluded') AS excluded,
+               count(*)                                   AS total,
+               avg((scope = 'core')::INTEGER)             AS core_share
+        FROM v_event GROUP BY source_id ORDER BY source_id""",
+    ),
+    (
+        "Events by object category",
+        "",
+        """
+        SELECT source_id, object_category, scope, count(*) AS events
+        FROM v_event GROUP BY ALL ORDER BY source_id, events DESC""",
+    ),
+    (
+        "Training sets this gives us",
+        "Core paintings only. Model B uses Lee lots from 2008 onward (see the data profile, "
+        "section 3.2).",
+        """
+        SELECT 'Model A (fair value): sold Lee paintings with a price' AS "set",
+               count(*) AS events, NULL::DOUBLE AS unsold_share
+        FROM v_event_money
+        WHERE source_id = 'lee2024_figshare' AND scope = 'core'
+          AND outcome = 'sold' AND price IS NOT NULL
+        UNION ALL
+        SELECT 'Model B (sold/unsold): Lee paintings, 2008 onward',
+               count(*), avg((outcome = 'bought_in')::INTEGER)
+        FROM v_event
+        WHERE source_id = 'lee2024_figshare' AND scope = 'core' AND event_year >= 2008
+        UNION ALL
+        SELECT 'Model C (long-run index): dealer sales of paintings with a price and a year',
+               count(*), NULL
+        FROM v_event_money
+        WHERE channel = 'dealer' AND scope = 'core' AND outcome = 'sold'
+          AND price IS NOT NULL AND event_year IS NOT NULL
+        UNION ALL
+        SELECT 'Dealer round trips: paintings with purchase cost and sale price',
+               count(*), NULL
+        FROM v_event_money
+        WHERE channel = 'dealer' AND scope = 'core' AND outcome = 'sold'
+          AND price IS NOT NULL AND purchase_cost IS NOT NULL""",
+    ),
+    (
+        "Money",
+        "One row per amount, in its original currency. `parsed_share` is the share stored as "
+        "a number; the rest keep their text in `amount_raw` for Phase 2.",
+        """
+        SELECT e.source_id, m.amount_type, m.is_source_conversion AS source_conversion,
+               count(*) AS amounts,
+               avg((m.amount IS NOT NULL)::INTEGER) AS parsed_share,
+               avg((m.currency IS NOT NULL)::INTEGER) AS currency_known_share,
+               mode(m.currency) AS main_currency
+        FROM event_amount m JOIN event e USING (event_id)
+        GROUP BY ALL ORDER BY ALL""",
+    ),
+    (
+        "Currencies",
+        "",
+        """
+        SELECT currency, count(*) AS amounts FROM event_amount
+        GROUP BY ALL ORDER BY amounts DESC LIMIT 15""",
+    ),
+    (
+        "Artists",
+        "",
+        """
+        SELECT count(*) AS artists,
+               count(ulan_id) AS with_ulan_id,
+               count(*) FILTER (WHERE is_group_or_anonymous) AS group_or_anonymous,
+               count(*) FILTER (WHERE is_unidentified) AS unidentified
+        FROM artist""",
+    ),
+    (
+        "ULAN coverage by source",
+        "Knoedler rows get ULAN IDs through the Getty's shared authority names (via Goupil).",
+        """
+        SELECT e.source_id, avg((a.ulan_id IS NOT NULL)::INTEGER) AS events_with_ulan_share
+        FROM event e JOIN artist a USING (artist_id)
+        GROUP BY ALL ORDER BY ALL""",
+    ),
+    (
+        "Attribution changes",
+        "Artworks whose events name more than one artist: re-attributions, or name variants "
+        "the Getty did not merge.",
+        """
+        SELECT source_id, count(*) AS artworks FROM (
+            SELECT any_value(source_id) AS source_id FROM event
+            GROUP BY artwork_id HAVING count(DISTINCT artist_id) > 1)
+        GROUP BY ALL ORDER BY ALL""",
+    ),
+    (
+        "Repeat appearances",
+        "Artworks with more than one event in the same source (dealer objects re-entering "
+        "stock). Lee repeat sales are linked in Phase 2.",
+        """
+        SELECT source_id, count(*) AS artworks_with_2plus_events FROM (
+            SELECT any_value(source_id) AS source_id FROM event
+            GROUP BY artwork_id HAVING count(*) > 1)
+        GROUP BY ALL ORDER BY ALL""",
+    ),
+    (
+        "Dates",
+        "",
+        """
+        SELECT source_id, date_precision, count(*) AS events,
+               min(event_year) AS first_year, max(event_year) AS last_year
+        FROM event GROUP BY ALL ORDER BY source_id, events DESC""",
+    ),
+    (
+        "Lee estimate-currency codebook (inferred)",
+        "Built from lots with both a price and an estimate. `agreement` is the share of those "
+        "lots whose sale currency matches.",
+        """
+        SELECT code, currency, n_lots, agreement AS agreement_share
+        FROM ref_lee_est_currency ORDER BY n_lots DESC LIMIT 15""",
+    ),
+]
+
+
+def write_report(con: duckdb.DuckDBPyConnection, result: BuildResult, path: Path) -> None:
+    lines = [
+        "# Database build summary (generated)",
+        "",
+        "*Generated by `src/fineart/db/build.py`. Aggregates only. Rebuild with "
+        "`uv run python -I -m fineart.db.build`. Design: "
+        "[docs/03_database_design.md](../docs/03_database_design.md).*",
+        "",
+        "## Checks",
+        "",
+        "Passed: every raw value mapped; for each source, CSV records = rows loaded = events; "
+        "every artwork has an event; primary and foreign keys enforced by DuckDB; "
+        "Lee estimate-currency codes agree with sale currencies at 99% or more.",
+        "",
+    ]
+    if result.warnings:
+        lines += ["**Warnings** (expected; handled in Phase 2):", ""]
+        lines += [f"- {w}" for w in result.warnings]
+        lines.append("")
+    for title, note, sql in REPORT_SECTIONS:
+        lines += [f"## {title}", ""]
+        if note:
+            lines += [note, ""]
+        lines += [md_table(con, sql), ""]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+# ---------------------------------------------------------------- main
+
+
+def build(
+    raw_dir: Path = RAW,
+    work_dir: Path = INTERIM,
+    db_path: Path = DB,
+    report_path: Path | None = REPORTS / "db_build_summary.md",
+) -> BuildResult:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = db_path.with_name(db_path.name + ".tmp")
+    for leftover in (tmp, Path(str(tmp) + ".wal")):
+        leftover.unlink(missing_ok=True)
+
+    result = BuildResult(db_path=db_path)
+    con = duckdb.connect(str(tmp))
+    try:
+        load_inputs(con, raw_dir, work_dir, result)
+        for step in sorted(SQL_DIR.glob("[0-3]*.sql")):
+            run_sql_file(con, step)
+        check_mappings(con)
+        run_sql_file(con, SQL_DIR / "90_assemble.sql")
+        check_integrity(con, result)
+        collect_warnings(con, result)
+        if report_path is not None:
+            write_report(con, result, report_path)
+        con.execute("CHECKPOINT")
+    finally:
+        con.close()
+
+    os.replace(tmp, db_path)  # publish only after every check has passed
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--db", type=Path, default=DB, help="where to write the database")
+    args = parser.parse_args()
+    try:
+        result = build(db_path=args.db)
+    except BuildError as err:
+        raise SystemExit(f"Build failed.\n{err}") from None
+    print(f"Built {result.db_path}")
+    for table, n in result.csv_records.items():
+        print(f"  {table}: {n:,} records")
+    for warning in result.warnings:
+        print(f"  warning: {warning}")
+
+
+if __name__ == "__main__":
+    main()

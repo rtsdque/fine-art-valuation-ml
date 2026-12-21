@@ -15,7 +15,7 @@ uv run python -m fineart.ingest.download --stage phase1
 - **Citation:** Lee, K. et al. (2024). *Buying a Work of Art or an Artist? Exploring the Impact of Visual and Social Features on Art Prices* [dataset]. figshare. <https://doi.org/10.6084/m9.figshare.24746268.v1>
 - **Licence:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - **What we use:** auction sales of living contemporary artists, 1996–2012.
-- **Changes:** we clean, normalise and derive features from the data. Derived tables are not redistributed. The authors compiled the records from a commercial sales database (Blouin Art Sales Index) and released them under the licence above.
+- **Changes:** we re-encode the file as UTF-8, map coded fields to labels (inferring the estimate-currency codebook from the data), treat unpriced lots as inferred buy-ins, and restructure the records into our database schema ([docs/03_database_design.md](docs/03_database_design.md)). Later phases clean, normalise and derive features. Derived tables are not redistributed. The authors compiled the records from a commercial sales database (Blouin Art Sales Index) and released them under the licence above.
 
 ### Getty Provenance Index: historical wing
 
@@ -25,7 +25,7 @@ uv run python -m fineart.ingest.download --stage phase1
   - Goupil & Cie stock books (Paris, 1846–1919)
   - M. Knoedler & Co. stock books (New York, 1872–1970)
   - Sales Catalogs (auction lots, 1650–1945)
-- **Changes:** we transcribe currencies, normalise names and derive features. This project is not endorsed by the J. Paul Getty Trust. "Getty Provenance Index" is a registered trademark of the Trust.
+- **Changes:** we restructure the records into our database schema, map object types, outcomes and currency names to a controlled vocabulary, and attach ULAN IDs to Knoedler artists using the Getty's own authority names. Later phases convert currencies, normalise names and derive features. This project is not endorsed by the J. Paul Getty Trust. "Getty Provenance Index" is a registered trademark of the Trust.
 
 ## Enrichment data (added in later phases)
 

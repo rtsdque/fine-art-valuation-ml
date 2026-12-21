@@ -1,0 +1,241 @@
+"""Build a small database from hand-made sample files and check the loading rules.
+
+The sample rows copy the quirks found in the real data: a Windows-1252 file,
+a price recorded as '.', a currency recorded as '4', a cost the Getty marked
+"[rayé]", a duplicated record number, a painting on paper, a month of 0.
+"""
+
+import csv
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from fineart.db.build import BuildError, build
+
+LEE_COLUMNS = [
+    "case_id", "sales_id", "lot_num", "artist_name", "lot_title", "nationality",
+    "Year of Birth", "year_of_artwork", "genre", "auction_house", "country", "lot",
+    "price_usd", "event name", "event date", "event_year", "bidding_currency", "currency",
+    "Ham_Prem", "estimate_min", "estimate_max", "est_currency", "materials",
+    "height", "width", "depth", "provenance",
+]  # fmt: skip
+LEE_ROWS = [
+    # A sold painting, hammer price, estimate code 0 (USD).
+    ["1", "10", "501", "Pierre Soulages", "Noir lumière", "French", "1919", "1990", "4",
+     "Christie", "New York", "Lot 1", "100000", "Post-War", "May 10, 2010", "2010",
+     "100,000", "USD", "Hammer", "80,000", "120,000", "0", "3", "40", "30", "0", ""],
+    # A painting with no price but an estimate: a bought-in lot (code 2 = GBP).
+    ["2", "10", "502", "Pierre Soulages", "Peinture", "French", "1919", "1985", "4",
+     "Sotheby", "London", "Lot 2", ".", "Contemporary", "June 30, 2011", "2011",
+     "", "", "", "50,000", "70,000", "2", "3", "50", "40", "0", ""],
+    # A print sold in GBP, buyer's premium included; this row teaches code 2 = GBP.
+    ["3", "11", "503", "David Hockney", "Pool", "British", "1937", "1980", "2",
+     "Sotheby", "London", "Lot 3", "2400", "Prints", "June 30, 2011", "2011",
+     "1,500", "GBP", "Premium", "1,000", "1,500", "2", "8", "20", "20", "0", ""],
+    # A work on paper sold in EUR.
+    ["4", "12", "504", "Gerhard Richter", "Ohne Titel", "German", "1932", "1999",
+     "Works on Paper", "Lempertz", "Cologne", "Lot 4", "13000", "Art", "May 1, 2008",
+     "2008", "10,000", "EUR", "Hammer", "8,000", "12,000", "1", "17", "10", "15", "0", ""],
+    # A Beijing lot whose currency was exported as a bare '4' (yuan).
+    ["5", "13", "505", "Zeng Fanzhi", "Mask", "Chinese", "1964", "1996", "4",
+     "Poly International Auction", "Beijing", "Lot 5", "15000", "Spring", "June 4, 2010",
+     "2010", "100,000", "4", "Premium", "90,000", "110,000", "4", "3", "70", "60", "0", ""],
+]  # fmt: skip
+
+DATE_COLUMNS = [
+    "Entry Date-Year", "Entry Date-Month", "Entry Date-Day",
+    "Sale Date-Year", "Sale Date-Month", "Sale Date-Day",
+]  # fmt: skip
+GOUPIL_COLUMNS = [
+    "PI Record No.", "goupil_object_ID", "Artist Name 1", "Art. Authority 1", "Nationality 1",
+    "Attrib Mod 1", "Artist ULAN ID 1", "Title", "Genre", "Object Type", "Materials",
+    "Dimensions", "Present Loc Inst", *DATE_COLUMNS, "Transaction", "Seller Name 1",
+    "Buyer Name 1", "Price Amount 1", "Price Currency 1", "Cost Translation", "Cost Currency",
+]  # fmt: skip
+GOUPIL_ROWS = [
+    ["G-1", "g-object-1", "Monet", "MONET, CLAUDE", "French", "", "500019484", "Marine",
+     "Paysage", "Peinture", "", "54 X 65", "", "1872", "3", "2", "1872", "5", "14",
+     "Vendu", "", "Durand", "1000", "francs", "800", "francs"],
+    # Same object back in stock; month 0 = not recorded; a struck-through cost.
+    ["G-2", "g-object-1", "Monet", "MONET, CLAUDE", "French", "", "500019484", "Marine",
+     "Paysage", "Peinture", "", "54 X 65", "", "1880", "0", "0", "", "", "",
+     "Non vendu", "", "", "", "", "580 [rayé]", ""],
+    # A record number that appears twice; a "painting" whose medium is paper.
+    ["G-3", "g-object-2", "Cabanel", "CABANEL, ALEXANDRE", "French", "", "500017530",
+     "Etude", "Portrait", "Peinture", "Papier", "", "", "1875", "1", "1", "", "", "",
+     "Annulé", "", "", "", "", "300", "francs"],
+    ["G-3", "g-object-2", "Cabanel", "CABANEL, ALEXANDRE", "French", "", "500017530",
+     "Etude", "Portrait", "Peinture", "Papier", "", "", "1875", "1", "1", "", "", "",
+     "Annulé", "", "", "", "", "300", "francs"],
+]  # fmt: skip
+
+KNOEDLER_COLUMNS = [
+    "PI Record No.", "Knoedler Number", "Artist Name 1", "Art. Authority 1", "Nationality 1",
+    "Attrib Mod 1", "Title", "Genre", "Object Type", "Materials", "Dimensions",
+    "Present Loc Inst", *DATE_COLUMNS, "Transaction", "Seller Name 1", "Buyer Name 1",
+    "Price Amount", "Price Currency", "Purch. Amount", "Purch. Currency",
+]  # fmt: skip
+KNOEDLER_ROWS = [
+    # No ULAN ID here: it must come from Goupil's authority names.
+    ["K-1", "100", "C. Monet", "MONET, CLAUDE", "French", "", "Haystack", "Landscape",
+     "Painting", "", "", "", "1904", "11", "2", "1905", "3", "2", "Sold", "Durand-Ruel",
+     "Mr. X", "5000", "dollars", "3000", "francs"],
+    ["K-2", "100", "Anon.", "[ANONYMOUS]", "", "", "Haystack", "Landscape", "Painting", "",
+     "", "", "1910", "1", "1", "", "", "", "Unsold", "", "", "", "", "", ""],
+    ["K-3", "", "Rodin", "RODIN, AUGUSTE", "French", "", "Bust", "Portrait", "Sculpture", "",
+     "", "", "1920", "6", "1", "", "", "", "Expensed", "", "", "", "", "200", "cadre compris"],
+]  # fmt: skip
+
+
+def write_csv(path: Path, columns, rows, encoding: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding=encoding, newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(columns)
+        writer.writerows(rows)
+
+
+def make_raw(root: Path, goupil_rows=GOUPIL_ROWS) -> Path:
+    raw = root / "raw"
+    write_csv(raw / "lee2024_figshare/transactions.csv", LEE_COLUMNS, LEE_ROWS, "cp1252")
+    write_csv(raw / "getty_goupil/goupil.csv", GOUPIL_COLUMNS, goupil_rows, "utf-8-sig")
+    write_csv(raw / "getty_knoedler/knoedler.csv", KNOEDLER_COLUMNS, KNOEDLER_ROWS, "utf-8-sig")
+    return raw
+
+
+@pytest.fixture(scope="module")
+def db(tmp_path_factory):
+    root = tmp_path_factory.mktemp("build")
+    result = build(
+        raw_dir=make_raw(root),
+        work_dir=root / "work",
+        db_path=root / "fineart.duckdb",
+        report_path=root / "summary.md",
+    )
+    con = duckdb.connect(str(result.db_path), read_only=True)
+    yield con
+    con.close()
+
+
+def one(con, sql, *params):
+    return con.execute(sql, list(params)).fetchone()
+
+
+def test_every_raw_row_becomes_one_event(db):
+    counts = dict(db.execute("SELECT source_id, count(*) FROM event GROUP BY 1").fetchall())
+    assert counts == {"lee2024_figshare": 5, "getty_goupil": 4, "getty_knoedler": 3}
+
+
+def test_windows_1252_text_is_decoded(db):
+    assert one(db, "SELECT title FROM artwork WHERE artwork_id = 'lee:1'") == ("Noir lumière",)
+
+
+def test_unpriced_lee_lot_is_an_inferred_buy_in(db):
+    outcome = one(db, "SELECT outcome, outcome_inferred FROM event WHERE event_id = 'lee:2'")
+    assert outcome == ("bought_in", True)
+    assert one(db, "SELECT outcome_inferred FROM event WHERE event_id = 'lee:1'") == (False,)
+    # No price row is invented for it, but its estimate is kept, in GBP.
+    amounts = db.execute(
+        "SELECT amount_type, amount, currency FROM event_amount WHERE event_id = 'lee:2' ORDER BY 1"
+    ).fetchall()
+    assert amounts == [("estimate_high", 70000.0, "GBP"), ("estimate_low", 50000.0, "GBP")]
+
+
+def test_lee_price_keeps_original_currency_and_basis(db):
+    row = one(
+        db,
+        "SELECT amount, currency, price_basis FROM event_amount "
+        "WHERE event_id = 'lee:3' AND amount_type = 'price' AND NOT is_source_conversion",
+    )
+    assert row == (1500.0, "GBP", "premium")
+
+
+def test_bare_4_currency_is_yuan(db):
+    rows = db.execute(
+        "SELECT DISTINCT currency FROM event_amount WHERE event_id = 'lee:5' "
+        "AND NOT is_source_conversion"
+    ).fetchall()
+    assert rows == [("CNY",)]
+
+
+def test_sale_is_house_name_and_date_not_sales_id(db):
+    # Lots 1 and 2 share sales_id 10 (an artist ID) but are different sales.
+    sql = "SELECT sale_id FROM event WHERE event_id = ?"
+    assert one(db, sql, "lee:1") != one(db, sql, "lee:2")
+    # Lots 2 and 3: same house, sale name differs ('Contemporary' vs 'Prints').
+    assert one(db, "SELECT count(*) FROM sale") == (5,)
+
+
+def test_the_painting_line(db):
+    categories = dict(db.execute("SELECT artwork_id, object_category FROM artwork").fetchall())
+    assert categories["lee:1"] == "painting"
+    assert categories["lee:3"] == "print"
+    assert categories["lee:4"] == "work_on_paper"
+    assert categories["goupil:g-object-2"] == "work_on_paper"  # "Peinture" on "Papier"
+    assert categories["knoedler:pi:K-3"] == "sculpture"
+
+
+def test_dealer_dates_keep_their_precision(db):
+    sale = "SELECT event_date::TEXT, date_precision FROM event WHERE event_id = 'goupil:G-1'"
+    assert one(db, sale) == ("1872-05-14", "day")
+    # Entry month 0 means "not recorded": the year is kept, the month is not invented.
+    entry = "SELECT acquired_year, event_date FROM event WHERE event_id = 'goupil:G-2'"
+    assert one(db, entry) == (1880, None)
+
+
+def test_unparseable_amount_keeps_its_text(db):
+    row = one(
+        db,
+        "SELECT amount, amount_raw FROM event_amount "
+        "WHERE event_id = 'goupil:G-2' AND amount_type = 'purchase_cost'",
+    )
+    assert row == (None, "580 [rayé]")
+
+
+def test_duplicate_record_numbers_get_unique_ids(db):
+    ids = [r[0] for r in db.execute(
+        "SELECT event_id FROM event WHERE event_id LIKE 'goupil:G-3%' ORDER BY 1"
+    ).fetchall()]  # fmt: skip
+    assert ids == ["goupil:G-3#1", "goupil:G-3#2"]
+
+
+def test_knoedler_artist_gets_ulan_id_through_goupil(db):
+    assert one(db, "SELECT artist_id FROM event WHERE event_id = 'knoedler:K-1'") == (
+        "ulan:500019484",
+    )
+    sources = one(db, "SELECT list(DISTINCT source_id ORDER BY source_id) FROM event "
+                      "WHERE artist_id = 'ulan:500019484'")[0]  # fmt: skip
+    assert sources == ["getty_goupil", "getty_knoedler"]
+
+
+def test_group_names_are_flagged(db):
+    row = one(db, "SELECT is_group_or_anonymous FROM artist WHERE display_name = '[ANONYMOUS]'")
+    assert row == (True,)
+
+
+def test_one_artwork_can_have_several_events(db):
+    assert one(db, "SELECT count(*) FROM event WHERE artwork_id = 'knoedler:100'") == (2,)
+
+
+def test_non_currency_text_maps_to_unknown(db):
+    row = one(
+        db,
+        "SELECT currency, currency_raw FROM event_amount "
+        "WHERE event_id = 'knoedler:K-3' AND amount_type = 'purchase_cost'",
+    )
+    assert row == (None, "cadre compris")
+
+
+def test_unmapped_value_stops_the_build(tmp_path):
+    changed = [list(GOUPIL_ROWS[0])]
+    changed[0][GOUPIL_COLUMNS.index("Transaction")] = "Vendu en partie"  # not in outcome_map
+    db_path = tmp_path / "fineart.duckdb"
+    with pytest.raises(BuildError, match="vendu en partie"):
+        build(
+            raw_dir=make_raw(tmp_path, goupil_rows=changed),
+            work_dir=tmp_path / "work",
+            db_path=db_path,
+            report_path=None,
+        )
+    assert not db_path.exists()  # nothing half-built is published
