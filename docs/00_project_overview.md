@@ -382,6 +382,8 @@ Assumes about 8–10 hours a week. Every phase ends with three things:
 | Decision | Choice | Consequence |
 |---|---|---|
 | Segment | **Modern & Contemporary paintings** (Impressionist & Modern + Post-War & Contemporary) | Dense, liquid data. Old Masters and 19th-century European/Academic painting are planned extensions |
+| Data plan (after the [source audit](01_data_source_audit.md)) | **Option C: two wings.** A *contemporary wing* (Lee et al. auction data, 1960–2015, dense from 1996, with bought-in lots from 2007) for fair value, estimate benchmarking and sold/unsold. A *historical wing* (Getty Sales Catalogs, Goupil, Knoedler; 1650–1970) for sold/unsold, the long-run inflation and interest-rate index, and public-domain images. ULAN, Wikidata, MoMA and the museum APIs link the two; FRED and the World Bank supply macro data | No free, legal, long-period auction dataset for Modern & Contemporary art exists. The schema is source-agnostic, so licensed or permitted data can plug in later. Permission requests go out in parallel |
+| Modelling scope (the painting line, 21 December 2026) | **Core:** oil, acrylic, tempera or mixed media on canvas, panel or board. **Flagged:** works on paper, gouache, pastel, watercolour. **Excluded:** prints, photographs, sculpture, drawings and other objects. Everything stays in the database; the line is applied when model tables are built ([`category_scope.csv`](../src/fineart/db/seeds/category_scope.csv)) | Editioned works (prints, photographs) and sculpture are priced differently from unique paintings. Works on paper sell at a discount and behave differently, so they are flagged and tested later. Non-paintings still inform artist-level and market-level features |
 | Data budget | **Free sources only**, run like a capstone | Phase 1 must show that enough free, legally usable price data exists. Its first task is a source audit |
 | Working style | Claude writes the code; the user reviews it and takes a quiz at the end of each phase | Code must be readable and well commented, with the reasoning explained in the phase write-ups |
 | Pace | Open-ended, as time allows | The phase estimates in Section 7 are effort, not calendar dates |
@@ -393,7 +395,7 @@ Assumes about 8–10 hours a week. Every phase ends with three things:
 
 | Layer | Choice | Why |
 |---|---|---|
-| Language and environment | Python 3.12, uv, Git and GitHub | Standard and reproducible |
+| Language and environment | Python 3.13, uv, Git and GitHub | Standard and reproducible |
 | Data collection | httpx, BeautifulSoup or selectolax, Playwright (only where permitted) | Handles both static and JavaScript-heavy pages |
 | Storage and analysis | DuckDB for analysis, then PostgreSQL + pgvector for the app | DuckDB is a single file with fast SQL; Postgres handles serving and similarity search |
 | Data wrangling | pandas or polars | Standard tools |
@@ -420,6 +422,7 @@ Assumes about 8–10 hours a week. Every phase ends with three things:
 - Renneboog & Spaenjers (2013), "Buying Beauty: On Prices and Returns in the Art Market," *Management Science*.
 - Korteweg, Kräussl & Verwijmeren (2016), "Does It Pay to Invest in Art? A Selection-Corrected Returns Perspective," *Review of Financial Studies*.
 - Goetzmann, Renneboog & Spaenjers (2011), "Art and Money," *American Economic Review* (Papers & Proceedings).
+- Li, Ma & Renneboog (2024), "In Art We Trust," *Management Science*. How provenance (ownership history, exhibitions, literature, certification) changes the probability of a sale, the price and later returns.
 - Heckman (1979), "Sample Selection Bias as a Specification Error," *Econometrica*. The foundation for Phase 5.
 
 **Books:**

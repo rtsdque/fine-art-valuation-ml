@@ -1,0 +1,10 @@
+object_category,scope,note
+painting,core,"Oil, acrylic, tempera or mixed media on canvas, panel or board. The models train on these."
+work_on_paper,flagged,"Works on paper, gouache, pastel, watercolour. Kept and flagged; tested later as an extension."
+drawing,excluded,Different market from paintings.
+print,excluded,Editioned: many copies of one image.
+photograph,excluded,Editioned: many copies of one image.
+sculpture,excluded,"Casts, editions and foundries follow their own pricing."
+decorative_art,excluded,"Furniture, ceramics, textiles, tapestry and similar."
+other,excluded,Recorded but outside the project's categories.
+unknown,excluded,The source does not say what the object is.

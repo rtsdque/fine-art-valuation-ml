@@ -1,0 +1,14 @@
+raw_key,currency,note
+francs,FRF,"French franc family. Before 1960, old francs (100 old = 1 new). Phase 2 handles redenomination."
+swiss francs,CHF,
+dollars,USD,
+dollars [+450$ tax],USD,The tax note stays in amount_raw/currency_raw.
+pounds,GBP,Pounds sterling.
+marks,DEM,"German mark family (Mark, Reichsmark, Deutsche Mark). Phase 2 handles the eras."
+florins,NLG,Dutch guilder (florin). Goupil and Knoedler both bought in the Netherlands.
+lire,ITL,
+4,CNY,"Lee data: 166 lots carry a bare '4' (the label was lost in export). All Beijing/Shanghai houses; price_usd / local price = 0.146-0.158, the yuan's rate in 2007-2012."
+thalers,THALER,Pre-1873 German thaler. Not an ISO code on purpose.
+livres,LIVRE,Pre-1795 French livre. Not an ISO code on purpose.
+francs 8-8 pounds,,Ambiguous mix of two currencies: left unknown.
+cadre compris,,"Means 'frame included', not a currency: left unknown."
