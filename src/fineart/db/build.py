@@ -14,7 +14,10 @@ What it does, in order:
 4. Stops with a clear message if any raw value has no mapping. Nothing is ever
    dropped or guessed silently.
 5. Assembles the core tables (sql/90_assemble.sql) and runs integrity checks.
-6. Writes reports/db_build_summary.md (aggregates only, safe to commit).
+6. Derives the Phase 2 tables (sql/derive/*.sql), such as cleaned auction-house
+   names, and checks them. The core tables keep the facts as recorded; derived
+   tables hold the judgements, each with its rule in a seed file or SQL comment.
+7. Writes reports/db_build_summary.md (aggregates only, safe to commit).
 
 The database is built in a temporary file and only replaces
 data/processed/fineart.duckdb once every check has passed.
@@ -36,6 +39,7 @@ from fineart.paths import DB, INTERIM, RAW, REPORTS
 
 HERE = Path(__file__).parent
 SQL_DIR = HERE / "sql"
+DERIVE_DIR = SQL_DIR / "derive"
 SEED_DIR = HERE / "seeds"
 
 
@@ -205,6 +209,34 @@ def check_integrity(con: duckdb.DuckDBPyConnection, result: BuildResult) -> None
         raise BuildError("Integrity checks failed:\n  " + "\n  ".join(errors))
 
 
+DERIVED_CHECKS = {
+    "house names with an HTML code the build does not decode": """
+        SELECT source_id, house_name FROM house
+        WHERE regexp_matches(house_name, '&#?[A-Za-z0-9]+;')""",
+    "auction events with no row in the house table": """
+        SELECT e.source_id, e.venue, count(*) FROM event e
+        ANTI JOIN house h ON h.source_id = e.source_id AND h.venue_raw = e.venue
+        WHERE e.channel = 'auction' AND e.venue IS NOT NULL
+        GROUP BY ALL""",
+    "house_tier.csv groups that no house_group_map.csv entry or house name produces": """
+        SELECT house_group FROM ref_house_tier
+        WHERE house_group NOT IN (SELECT house_group FROM ref_house_group_map)
+          AND house_group NOT IN (SELECT house_name FROM house)""",
+}
+
+
+def check_derived(con: duckdb.DuckDBPyConnection) -> None:
+    """Checks on the Phase 2 derived tables. Any row returned is an error."""
+    problems = []
+    for label, sql in DERIVED_CHECKS.items():
+        rows = con.execute(sql).fetchall()
+        if rows:
+            listed = "\n".join(f"    {row}" for row in rows[:20])
+            problems.append(f"  {label}:\n{listed}")
+    if problems:
+        raise BuildError("Derived-table checks failed:\n" + "\n".join(problems))
+
+
 WARNING_CHECKS = {
     "amounts that are not a plain number (kept as text in amount_raw)": """
         SELECT e.source_id, m.amount_type, count(*)
@@ -217,6 +249,10 @@ WARNING_CHECKS = {
     "sold events with no usable date": """
         SELECT source_id, count(*) FROM event
         WHERE outcome = 'sold' AND event_year IS NULL GROUP BY ALL ORDER BY ALL""",
+    "house_group_map.csv entries that match no house in the data": """
+        SELECT list(house_name ORDER BY house_name) FROM ref_house_group_map
+        WHERE house_name NOT IN (SELECT house_name FROM house)
+        HAVING count(*) > 0""",
 }
 
 
@@ -381,6 +417,26 @@ REPORT_SECTIONS = [
         GROUP BY ALL ORDER BY ALL""",
     ),
     (
+        "Auction houses",
+        "Raw names are decoded (`&amp;` becomes `&`) and grouped by company "
+        "(`seeds/house_group_map.csv`). The ten largest groups:",
+        """
+        SELECT house_group, house_tier, count(*) AS names, sum(events) AS events,
+               string_agg(house_name, '; ' ORDER BY events DESC) AS names_in_data
+        FROM house GROUP BY ALL ORDER BY events DESC LIMIT 10""",
+    ),
+    (
+        "Auction-house name cleaning",
+        "",
+        """
+        SELECT count(*) AS raw_names,
+               count(*) FILTER (WHERE house_name <> venue_raw) AS names_decoded,
+               sum(events) FILTER (WHERE house_name <> venue_raw) AS events_decoded,
+               count(DISTINCT house_name) AS decoded_names,
+               count(DISTINCT house_group) AS house_groups
+        FROM house""",
+    ),
+    (
         "Dates",
         "",
         """
@@ -411,7 +467,8 @@ def write_report(con: duckdb.DuckDBPyConnection, result: BuildResult, path: Path
         "",
         "Passed: every raw value mapped; for each source, CSV records = rows loaded = events; "
         "every artwork has an event; primary and foreign keys enforced by DuckDB; "
-        "Lee estimate-currency codes agree with sale currencies at 99% or more.",
+        "Lee estimate-currency codes agree with sale currencies at 99% or more; "
+        "every auction event has a decoded house name with no HTML codes left.",
         "",
     ]
     if result.warnings:
@@ -450,6 +507,9 @@ def build(
         check_mappings(con)
         run_sql_file(con, SQL_DIR / "90_assemble.sql")
         check_integrity(con, result)
+        for step in sorted(DERIVE_DIR.glob("*.sql")):
+            run_sql_file(con, step)
+        check_derived(con)
         collect_warnings(con, result)
         if report_path is not None:
             write_report(con, result, report_path)

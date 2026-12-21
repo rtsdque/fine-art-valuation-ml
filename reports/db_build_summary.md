@@ -4,7 +4,7 @@
 
 ## Checks
 
-Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more.
+Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left.
 
 **Warnings** (expected; handled in Phase 2):
 
@@ -163,6 +163,29 @@ Artworks with more than one event in the same source (dealer objects re-entering
 |---|---|
 | getty_goupil | 7,870 |
 | getty_knoedler | 6,422 |
+
+## Auction houses
+
+Raw names are decoded (`&amp;` becomes `&`) and grouped by company (`seeds/house_group_map.csv`). The ten largest groups:
+
+| house_group | house_tier | names | events | names_in_data |
+|---|---|---|---|---|
+| Christie's | major | 1 | 28,634 | Christie |
+| Sotheby's | major | 3 | 24,853 | Sotheby; Sotheby & Ritchies; Sotheby Mak van Waay |
+| Phillips | major | 2 | 13,839 | Phillips de Pury; Phillips |
+| Dorotheum | other | 1 | 2,929 | Dorotheum |
+| Lempertz | other | 1 | 2,734 | Kunsthaus Lempertz |
+| Bonhams | other | 5 | 2,539 | Bonhams; Bonhams & Butterfields; Bonhams & Goodman; Bonhams & Brooks; Bonhams & James Adam |
+| Cornette de Saint Cyr | other | 1 | 2,458 | Cornette de Saint Cyr |
+| Villa Grisebach Auktionen | other | 1 | 2,155 | Villa Grisebach Auktionen |
+| Artcurial | other | 2 | 2,013 | Artcurial - Briest, Poulain, F. Tajan; Artcurial Deauville |
+| im Kinsky Kunst Auktionen | other | 1 | 1,598 | im Kinsky Kunst Auktionen |
+
+## Auction-house name cleaning
+
+| raw_names | names_decoded | events_decoded | decoded_names | house_groups |
+|---|---|---|---|---|
+| 469 | 110 | 5,926 | 469 | 445 |
 
 ## Dates
 

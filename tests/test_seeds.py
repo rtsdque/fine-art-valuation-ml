@@ -28,6 +28,8 @@ def rows(name: str) -> list[dict[str, str]]:
         ("outcome_map.csv", ("source_id", "raw_key")),
         ("currency_map.csv", ("raw_key",)),
         ("category_scope.csv", ("object_category",)),
+        ("house_group_map.csv", ("house_name",)),
+        ("house_tier.csv", ("house_group",)),
     ],
 )
 def test_keys_are_unique(name, key):
@@ -57,3 +59,21 @@ def test_the_painting_line():
     assert scope.pop("painting") == "core"
     assert scope.pop("work_on_paper") == "flagged"
     assert set(scope.values()) == {"excluded"}
+
+
+def test_house_groups_are_one_step():
+    """A group name must not itself be mapped to another group (no chains to follow)."""
+    mapping = {r["house_name"]: r["house_group"] for r in rows("house_group_map.csv")}
+    for name, group in mapping.items():
+        assert mapping.get(group, group) == group, f"{name} -> {group} -> {mapping[group]}"
+
+
+def test_house_vocabularies():
+    relations = {r["relation"] for r in rows("house_group_map.csv")}
+    assert relations <= {"display", "rename", "subsidiary", "joint_venture"}
+    assert {r["tier"] for r in rows("house_tier.csv")} == {"major"}
+
+
+def test_the_big_three():
+    majors = {r["house_group"] for r in rows("house_tier.csv") if r["tier"] == "major"}
+    assert majors == {"Christie's", "Sotheby's", "Phillips"}

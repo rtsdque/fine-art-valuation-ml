@@ -2,7 +2,8 @@
 
 The sample rows copy the quirks found in the real data: a Windows-1252 file,
 a price recorded as '.', a currency recorded as '4', a cost the Getty marked
-"[rayé]", a duplicated record number, a painting on paper, a month of 0.
+"[rayé]", a duplicated record number, a painting on paper, a month of 0, an
+auction-house name with an HTML code in it.
 """
 
 import csv
@@ -33,14 +34,18 @@ LEE_ROWS = [
     ["3", "11", "503", "David Hockney", "Pool", "British", "1937", "1980", "2",
      "Sotheby", "London", "Lot 3", "2400", "Prints", "June 30, 2011", "2011",
      "1,500", "GBP", "Premium", "1,000", "1,500", "2", "8", "20", "20", "0", ""],
-    # A work on paper sold in EUR.
+    # A work on paper sold in EUR, at a house whose '&' was exported as an HTML code.
     ["4", "12", "504", "Gerhard Richter", "Ohne Titel", "German", "1932", "1999",
-     "Works on Paper", "Lempertz", "Cologne", "Lot 4", "13000", "Art", "May 1, 2008",
+     "Works on Paper", "Karl &amp; Faber", "Munich", "Lot 4", "13000", "Art", "May 1, 2008",
      "2008", "10,000", "EUR", "Hammer", "8,000", "12,000", "1", "17", "10", "15", "0", ""],
     # A Beijing lot whose currency was exported as a bare '4' (yuan).
     ["5", "13", "505", "Zeng Fanzhi", "Mask", "Chinese", "1964", "1996", "4",
      "Poly International Auction", "Beijing", "Lot 5", "15000", "Spring", "June 4, 2010",
      "2010", "100,000", "4", "Premium", "90,000", "110,000", "4", "3", "70", "60", "0", ""],
+    # Phillips under its 2000s name.
+    ["6", "14", "506", "Gerhard Richter", "Abstraktes Bild", "German", "1932", "1990", "4",
+     "Phillips de Pury", "New York", "Lot 6", "500000", "Evening Sale", "November 9, 2009",
+     "2009", "500,000", "USD", "Premium", "400,000", "600,000", "0", "3", "40", "30", "0", ""],
 ]  # fmt: skip
 
 DATE_COLUMNS = [
@@ -96,9 +101,9 @@ def write_csv(path: Path, columns, rows, encoding: str) -> None:
         writer.writerows(rows)
 
 
-def make_raw(root: Path, goupil_rows=GOUPIL_ROWS) -> Path:
+def make_raw(root: Path, goupil_rows=GOUPIL_ROWS, lee_rows=LEE_ROWS) -> Path:
     raw = root / "raw"
-    write_csv(raw / "lee2024_figshare/transactions.csv", LEE_COLUMNS, LEE_ROWS, "cp1252")
+    write_csv(raw / "lee2024_figshare/transactions.csv", LEE_COLUMNS, lee_rows, "cp1252")
     write_csv(raw / "getty_goupil/goupil.csv", GOUPIL_COLUMNS, goupil_rows, "utf-8-sig")
     write_csv(raw / "getty_knoedler/knoedler.csv", KNOEDLER_COLUMNS, KNOEDLER_ROWS, "utf-8-sig")
     return raw
@@ -124,7 +129,7 @@ def one(con, sql, *params):
 
 def test_every_raw_row_becomes_one_event(db):
     counts = dict(db.execute("SELECT source_id, count(*) FROM event GROUP BY 1").fetchall())
-    assert counts == {"lee2024_figshare": 5, "getty_goupil": 4, "getty_knoedler": 3}
+    assert counts == {"lee2024_figshare": 6, "getty_goupil": 4, "getty_knoedler": 3}
 
 
 def test_windows_1252_text_is_decoded(db):
@@ -164,7 +169,7 @@ def test_sale_is_house_name_and_date_not_sales_id(db):
     sql = "SELECT sale_id FROM event WHERE event_id = ?"
     assert one(db, sql, "lee:1") != one(db, sql, "lee:2")
     # Lots 2 and 3: same house, sale name differs ('Contemporary' vs 'Prints').
-    assert one(db, "SELECT count(*) FROM sale") == (5,)
+    assert one(db, "SELECT count(*) FROM sale") == (6,)
 
 
 def test_the_painting_line(db):
@@ -239,3 +244,38 @@ def test_unmapped_value_stops_the_build(tmp_path):
             report_path=None,
         )
     assert not db_path.exists()  # nothing half-built is published
+
+
+# ---------------------------------------------------------------- Phase 2: derived tables
+
+
+def house(con, venue_raw):
+    return one(
+        con,
+        "SELECT house_name, house_group, group_relation, house_tier FROM house WHERE venue_raw = ?",
+        venue_raw,
+    )
+
+
+def test_house_names_are_decoded_and_grouped(db):
+    assert house(db, "Karl &amp; Faber") == ("Karl & Faber", "Karl & Faber", None, "other")
+    assert house(db, "Phillips de Pury") == ("Phillips de Pury", "Phillips", "rename", "major")
+    assert house(db, "Christie") == ("Christie", "Christie's", "display", "major")
+    # The raw name on the event is never changed.
+    assert one(db, "SELECT venue FROM event WHERE event_id = 'lee:4'") == ("Karl &amp; Faber",)
+
+
+def test_dealers_are_not_auction_houses(db):
+    assert one(db, "SELECT count(*) FROM house WHERE source_id <> 'lee2024_figshare'") == (0,)
+
+
+def test_unknown_html_code_stops_the_build(tmp_path):
+    changed = [list(row) for row in LEE_ROWS]
+    changed[0][LEE_COLUMNS.index("auction_house")] = "Ader &eacute;tude"
+    with pytest.raises(BuildError, match="HTML code"):
+        build(
+            raw_dir=make_raw(tmp_path, lee_rows=changed),
+            work_dir=tmp_path / "work",
+            db_path=tmp_path / "fineart.duckdb",
+            report_path=None,
+        )

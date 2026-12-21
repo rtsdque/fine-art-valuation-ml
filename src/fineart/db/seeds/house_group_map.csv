@@ -1,0 +1,33 @@
+house_name,house_group,relation,note
+Christie,Christie's,display,Lee writes Christie's as 'Christie'.
+Sotheby,Sotheby's,display,Lee writes Sotheby's as 'Sotheby'.
+Sotheby & Ritchies,Sotheby's,joint_venture,Sotheby's sales in Canada held with Ritchies of Toronto.
+Sotheby Mak van Waay,Sotheby's,subsidiary,Sotheby's Amsterdam saleroom.
+Phillips de Pury,Phillips,rename,"Phillips traded as Phillips de Pury & Company in the 2000s, then dropped 'de Pury'."
+Bonhams & Butterfields,Bonhams,subsidiary,Bonhams' US salerooms after it bought Butterfields. Earlier 'Butterfields' sales stay separate.
+Bonhams & Brooks,Bonhams,rename,Bonhams' name for a short time after merging with Brooks.
+Bonhams & Goodman,Bonhams,joint_venture,Bonhams' Australian joint venture.
+Bonhams & James Adam,Bonhams,joint_venture,Joint sales in Dublin.
+Phillips-Selkirk,Selkirk (St. Louis),rename,"A St. Louis house, not Phillips of London."
+Ivey-Selkirk,Selkirk (St. Louis),rename,The same St. Louis house under a later name.
+Finarte Casa d'Aste,Finarte,display,
+Finarte Semenzato,Finarte,rename,
+Kunsthaus Lempertz,Lempertz,display,
+Lilla Bukowskis,Bukowskis,subsidiary,Bukowskis' lower-value sales.
+Blomqvist Auksjonshall Lysaker,Blomqvist,subsidiary,
+Dreweatt Neate,Dreweatts,rename,
+Deutscher-Menzies,Menzies,rename,
+Lawson-Menzies,Menzies,subsidiary,
+Hagelstam & Co,Hagelstam,display,
+Hagelstam Auctions,Hagelstam,display,
+"Artcurial - Briest, Poulain, F. Tajan",Artcurial,display,
+Artcurial Deauville,Artcurial,subsidiary,
+Ader Picard & Tajan,Tajan,rename,The firm's earlier names.
+Ader Tajan,Tajan,rename,The firm's earlier names.
+Binoche et Godeau,Binoche,rename,One Paris firm under its partners' changing names.
+Binoche et Giquello,Binoche,rename,One Paris firm under its partners' changing names.
+Binoche Renaud Giquello,Binoche,rename,One Paris firm under its partners' changing names.
+Millon & Robert,Millon,rename,
+Millon Jutheau,Millon,rename,
+Millon & Associes,Millon,display,
+Millon & Associes - Matsart,Millon,joint_venture,
