@@ -241,6 +241,31 @@ def check_integrity(con: duckdb.DuckDBPyConnection, result: BuildResult) -> None
 
 
 DERIVED_CHECKS = {
+    "well-known works in the wrong category (known_work.csv): the source's category codes are "
+    "probably mislabelled in object_category_map.csv": """
+        SELECT k.event_id, k.artist, k.title, k.object_category AS should_be,
+               a.object_category AS is_now, a.object_type_raw
+        FROM ref_known_work k
+        JOIN event e USING (event_id)
+        JOIN artwork a USING (artwork_id)
+        WHERE a.object_category <> k.object_category""",
+    "sales named for one medium that hold mostly something else (photograph sales under 80% "
+    "photographs, or print sales under 80% prints; 100+ lots)": """
+        WITH named AS (
+            SELECT a.object_category,
+                   CASE WHEN fold(s.sale_name) LIKE '%photo%' THEN 'photograph'
+                        ELSE 'print' END AS expected
+            FROM event e
+            JOIN sale s USING (sale_id)
+            JOIN artwork a USING (artwork_id)
+            WHERE (fold(s.sale_name) LIKE '%photo%')
+                  <> regexp_matches(fold(s.sale_name), 'print|multiple|edition|gra(f|ph)i[ck]')
+              AND NOT regexp_matches(fold(s.sale_name), 'painting|drawing|works on paper')
+        )
+        SELECT expected, count(*) AS lots,
+               avg((object_category = expected)::INTEGER) AS expected_share
+        FROM named GROUP BY 1
+        HAVING count(*) >= 100 AND expected_share < 0.8""",
     "house names with an HTML code the build does not decode": """
         SELECT source_id, house_name FROM house
         WHERE regexp_matches(house_name, '&#?[A-Za-z0-9]+;')""",

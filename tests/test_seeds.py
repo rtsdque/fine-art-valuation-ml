@@ -36,6 +36,7 @@ def rows(name: str) -> list[dict[str, str]]:
         ("premium_schedule.csv", ("house_group", "currency", "valid_from")),
         ("dimension_format.csv", ("source_id",)),
         ("attribution_map.csv", ("pattern",)),
+        ("known_work.csv", ("event_id",)),
     ],
 )
 def test_keys_are_unique(name, key):
@@ -186,3 +187,31 @@ def test_each_qualifier_matches_exactly_one_rule(qualifier, attribution):
     folded = "".join(c for c in decomposed if not unicodedata.combining(c))
     matches = [r["attribution"] for r in rules if re.search(r["pattern"], folded)]
     assert matches == [attribution]
+
+
+# ---------------------------------------------------------------- Lee's category codes
+
+
+def test_lee_genre_codes():
+    """The authors' table has no codebook, and its column names are shifted by its codes.
+
+    These come from the works themselves (known_work.csv), sale names and depths.
+    """
+    codes = {
+        r["raw_key"]: r["object_category"]
+        for r in rows("object_category_map.csv")
+        if r["source_id"] == "lee2024_figshare" and r["raw_key"].isdigit()
+    }
+    assert codes == {
+        "1": "painting",
+        "2": "photograph",
+        "3": "work_on_paper",
+        "4": "print",
+        "5": "decorative_art",  # ceramics
+        "6": "decorative_art",  # rugs
+    }
+
+
+def test_known_works_cover_every_common_code():
+    categories = {r["object_category"] for r in rows("known_work.csv")}
+    assert categories >= {"painting", "photograph", "print", "work_on_paper", "sculpture"}

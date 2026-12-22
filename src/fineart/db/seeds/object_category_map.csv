@@ -1,15 +1,15 @@
 source_id,raw_key,object_category
-lee2024_figshare,4,painting
+lee2024_figshare,1,painting
 lee2024_figshare,paintings,painting
 lee2024_figshare,works on paper,work_on_paper
-lee2024_figshare,1,photograph
+lee2024_figshare,2,photograph
 lee2024_figshare,photographs,photograph
-lee2024_figshare,2,print
+lee2024_figshare,4,print
 lee2024_figshare,prints,print
-lee2024_figshare,3,sculpture
+lee2024_figshare,3,work_on_paper
 lee2024_figshare,sculpture,sculpture
-lee2024_figshare,5,other
-lee2024_figshare,6,other
+lee2024_figshare,5,decorative_art
+lee2024_figshare,6,decorative_art
 lee2024_figshare,other,other
 lee2024_figshare,miniatures,other
 lee2024_figshare,furniture,decorative_art

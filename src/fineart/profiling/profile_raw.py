@@ -5,7 +5,7 @@ Usage, from the repository root:
     uv run python -I -m fineart.profiling.profile_raw
 
 It reads data/raw/ and writes only aggregate statistics (counts, ranges and
-shares), never raw rows, so the report is safe to commit. ``-I`` runs Python
+shares) and a few titles, never whole raw rows, so the report is safe to commit. ``-I`` runs Python
 in isolated mode, a precaution for scripts that read downloaded files.
 
 Why profile before cleaning? You can't design a schema or a cleaning rule for
@@ -16,6 +16,7 @@ and those answers drive the Phase 1 schema and the Phase 2 cleaning.
 
 from __future__ import annotations
 
+import csv
 import unicodedata
 from pathlib import Path
 
@@ -29,6 +30,16 @@ WATCHLIST = [
     "Cabanel", "Bouguereau", "Gerome", "Meissonier", "Corot", "Millet",
     "Rembrandt", "Vermeer", "Picasso", "Matisse",
 ]  # fmt: skip
+
+
+# What Lee's numeric genre codes mean: one source of truth, shared with the database build.
+CATEGORY_MAP = Path(__file__).parents[1] / "db" / "seeds" / "object_category_map.csv"
+with CATEGORY_MAP.open(encoding="utf-8", newline="") as f:
+    GENRE_CODES = {
+        r["raw_key"]: r["object_category"].replace("_", " ")
+        for r in csv.DictReader(f)
+        if r["source_id"] == "lee2024_figshare"
+    }
 
 
 # ---------------------------------------------------------------- utilities
@@ -266,28 +277,51 @@ def profile_lee(report: Report) -> None:
     )
     report.years(ml["year"], "Sale years")
 
-    # Infer the genre codebook: the model table has one-hot Genre___* columns,
-    # and both files share case_id, so joining them reveals what each code means.
+    # The model table has one-hot Genre___* columns, and both files share case_id, so joining
+    # them shows which column the authors gave each code. That is only what they *called* it:
+    # the names turn out to be shifted, so test them against evidence that doesn't depend on
+    # the codes (what the sale was called, whether lots have a depth, the dearest work).
     genre_cols = [c for c in ml.columns if c.startswith("Genre___")]
     labels = ml[genre_cols].apply(to_num).idxmax(axis=1).str.replace("Genre___", "", regex=False)
     joined = tx[["case_id", "genre"]].merge(
         pd.DataFrame({"case_id": ml["case_id"], "label": labels}), on="case_id"
     )
     table = pd.crosstab(joined["genre"], joined["label"])
-    report.add(f"**Inferred `genre` codebook** (from {len(joined):,} rows joined on `case_id`)")
+    report.add("**What the `genre` codes mean**")
     report.add()
-    report.add("| Code | Label | Rows agreeing | Rows disagreeing |")
-    report.add("|---|---|---:|---:|")
-    for code, row in table.iterrows():
-        report.add(f"| {code} | {row.idxmax()} | {row.max():,} | {row.sum() - row.max():,} |")
-    report.add()
-    code_map = {code: row.idxmax() for code, row in table.iterrows()}
-    painting_codes = [c for c, label in code_map.items() if label == "Painting"]
-    paintings = tx["genre"].isin(painting_codes) | tx["genre"].str.strip().eq("Paintings")
     report.add(
-        f"Applying the codebook gives **{int(paintings.sum()):,} painting rows** in "
-        f"`transactions.csv` ({pct(paintings.mean())}), counting coded rows and rows "
-        "labelled 'Paintings' in text."
+        f"The authors' column for each code comes from {len(joined):,} rows joined on `case_id`, "
+        "with no disagreements. **But the column names are shifted.** The columns to the right "
+        "don't depend on the codes: sales named for photographs hold code 2, print sales hold "
+        "code 4, and codes 1 to 4 never have a depth, so none of them is sculpture. (The dearest "
+        "works in codes 2 and 4 are unique canvases made with inkjet printing, which the source "
+        "files by technique.) The meanings we use are in "
+        "`src/fineart/db/seeds/object_category_map.csv`."
+    )
+    report.add()
+    sale = tx["event name"].fillna("").str.lower()
+    photo = sale.str.contains("photo")
+    prints = sale.str.contains(r"print|multiple|edition|gra(?:f|ph)i[ck]")
+    usd = to_num(tx["price_usd"])
+    report.add(
+        "| Code | Authors' column | We use | Lots | In photo-only sales | In print-only sales "
+        "| With a depth | Dearest work |"
+    )
+    report.add("|---|---|---|---:|---:|---:|---:|---|")
+    for code, row in table.iterrows():
+        lots = tx["genre"].eq(code)
+        top = tx.loc[usd.where(lots).idxmax()]
+        report.add(
+            f"| {code} | {row.idxmax()} | {GENRE_CODES[code]} | {int(lots.sum()):,} "
+            f"| {pct((photo & ~prints)[lots].mean())} | {pct((prints & ~photo)[lots].mean())} "
+            f"| {pct(to_num(tx['depth'])[lots].gt(0).mean())} "
+            f"| {top['artist_name'].strip()}, *{top['lot_title'].strip()}* |"
+        )
+    report.add()
+    paintings = tx["genre"].isin(["1", "Paintings"])
+    report.add(
+        f"That gives **{int(paintings.sum()):,} painting rows** in `transactions.csv` "
+        f"({pct(paintings.mean())}), counting code 1 and rows labelled 'Paintings' in text."
     )
     report.add()
     report.add(

@@ -251,18 +251,20 @@ Compares the price in the sale currency (`bidding_currency`) with `estimate_min`
 | 2000s | 21,855 |
 | 2010s | 11,703 |
 
-**Inferred `genre` codebook** (from 34,200 rows joined on `case_id`)
+**What the `genre` codes mean**
 
-| Code | Label | Rows agreeing | Rows disagreeing |
-|---|---|---:|---:|
-| 1 | Photography | 11,616 | 0 |
-| 2 | Print | 8,888 | 0 |
-| 3 | Sculpture | 7,267 | 0 |
-| 4 | Painting | 6,316 | 0 |
-| 5 | Others | 1 | 0 |
-| 6 | Others | 112 | 0 |
+The authors' column for each code comes from 34,200 rows joined on `case_id`, with no disagreements. **But the column names are shifted.** The columns to the right don't depend on the codes: sales named for photographs hold code 2, print sales hold code 4, and codes 1 to 4 never have a depth, so none of them is sculpture. (The dearest works in codes 2 and 4 are unique canvases made with inkjet printing, which the source files by technique.) The meanings we use are in `src/fineart/db/seeds/object_category_map.csv`.
 
-Applying the codebook gives **19,342 painting rows** in `transactions.csv` (16.9%), counting coded rows and rows labelled 'Paintings' in text.
+| Code | Authors' column | We use | Lots | In photo-only sales | In print-only sales | With a depth | Dearest work |
+|---|---|---|---:|---:|---:|---:|---|
+| 1 | Photography | painting | 32,268 | 0.2% | 1.1% | 0.0% | Gerhard Richter, *Abstraktes Bild* |
+| 2 | Print | photograph | 20,490 | 35.8% | 1.6% | 0.0% | Wade Guyton, *Untitled* |
+| 3 | Sculpture | work on paper | 24,624 | 0.3% | 2.3% | 0.0% | Jasper Johns, *Zero through Nine* |
+| 4 | Painting | print | 17,985 | 0.2% | 52.4% | 0.0% | Richard Prince, *Nurse of Greenmeadow* |
+| 5 | Others | decorative art | 9 | 0.0% | 11.1% | 0.0% | Jeff Koons, *Puppy, Project for Guggenheim* |
+| 6 | Others | decorative art | 354 | 0.0% | 12.7% | 0.0% | Gerhard Richter, *Abdu* |
+
+That gives **33,625 painting rows** in `transactions.csv` (29.4%), counting code 1 and rows labelled 'Paintings' in text.
 
 Columns such as `price_usd_prev_5_mean` summarise an artist's earlier sales. Phase 2 must check they use **only sales before** each lot's date. If they don't, they leak future information into the model.
 

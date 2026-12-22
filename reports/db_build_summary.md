@@ -13,7 +13,7 @@ Passed: every raw value mapped; for each source, CSV records = rows loaded = eve
 - sold events with no usable date: [('getty_goupil', 1522), ('getty_knoedler', 433)]
 - amounts that could not be put in US dollars (method, count): [('getty_goupil', 'price', 'unknown_currency', 1), ('getty_goupil', 'purchase_cost', 'unknown_currency', 1), ('getty_knoedler', 'price', 'unknown_currency', 14), ('getty_knoedler', 'purchase_cost', 'unknown_currency', 77), ('lee2024_figshare', 'estimate_high', 'no_rate', 83), ('lee2024_figshare', 'estimate_low', 'no_rate', 86)]
 - sales a premium schedule fits badly, probably special terms or VAT on the premium (sales, lots; 8+ lots, under 50% round): [(8, 190)]
-- paintings whose size text could not be read (source, status, count): [('getty_goupil', 'implausible', 22), ('getty_goupil', 'unparsed', 57), ('getty_knoedler', 'implausible', 2), ('getty_knoedler', 'unparsed', 45), ('lee2024_figshare', 'implausible', 64), ('lee2024_figshare', 'unparsed', 264)]
+- paintings whose size text could not be read (source, status, count): [('getty_goupil', 'implausible', 22), ('getty_goupil', 'unparsed', 57), ('getty_knoedler', 'implausible', 2), ('getty_knoedler', 'unparsed', 45), ('lee2024_figshare', 'implausible', 40), ('lee2024_figshare', 'unparsed', 264)]
 
 ## Tables
 
@@ -59,7 +59,7 @@ Events by scope (`src/fineart/db/seeds/category_scope.csv`). Core = paintings; f
 |---|---|---|---|---|---|
 | getty_goupil | 42,881 | 536 | 338 | 43,755 | 98.0% |
 | getty_knoedler | 37,167 | 806 | 2,280 | 40,253 | 92.3% |
-| lee2024_figshare | 19,342 | 342 | 94,599 | 114,283 | 16.9% |
+| lee2024_figshare | 33,625 | 24,966 | 55,692 | 114,283 | 29.4% |
 
 ## Events by object category
 
@@ -79,13 +79,13 @@ Events by scope (`src/fineart/db/seeds/category_scope.csv`). Core = paintings; f
 | getty_knoedler | other | excluded | 40 |
 | getty_knoedler | print | excluded | 26 |
 | getty_knoedler | photograph | excluded | 4 |
-| lee2024_figshare | sculpture | excluded | 40,563 |
-| lee2024_figshare | photograph | excluded | 32,558 |
-| lee2024_figshare | print | excluded | 20,959 |
-| lee2024_figshare | painting | core | 19,342 |
-| lee2024_figshare | other | excluded | 367 |
-| lee2024_figshare | work_on_paper | flagged | 342 |
-| lee2024_figshare | decorative_art | excluded | 152 |
+| lee2024_figshare | painting | core | 33,625 |
+| lee2024_figshare | work_on_paper | flagged | 24,966 |
+| lee2024_figshare | photograph | excluded | 20,780 |
+| lee2024_figshare | print | excluded | 18,454 |
+| lee2024_figshare | sculpture | excluded | 15,939 |
+| lee2024_figshare | decorative_art | excluded | 515 |
+| lee2024_figshare | other | excluded | 4 |
 
 ## Training sets this gives us
 
@@ -93,8 +93,8 @@ Core paintings only. Model B uses Lee lots from 2008 onward (see the data profil
 
 | set | events | unsold_share |
 |---|---|---|
-| Model A (fair value): sold Lee paintings with a price | 15,344 |  |
-| Model B (sold/unsold): Lee paintings, 2008 onward | 13,946 | 27.9% |
+| Model A (fair value): sold Lee paintings with a price | 28,607 |  |
+| Model B (sold/unsold): Lee paintings, 2008 onward | 17,369 | 27.7% |
 | Model C (long-run index): dealer sales of paintings with a price and a year | 53,488 |  |
 | Dealer round trips: paintings with purchase cost and sale price | 51,657 |  |
 
@@ -355,7 +355,7 @@ Paintings only. Each source writes sizes its own way (`seeds/dimension_format.cs
 |---|---|---|---|---|---|---|---|---|
 | getty_goupil | cm | height | 32,056 | 39.3% | 57 | 22 | 45.0 | 49.0 |
 | getty_knoedler | in | width | 29,420 | 39.3% | 45 | 2 | 58.4 | 62.5 |
-| lee2024_figshare | in | height | 19,342 | 96.8% | 264 | 64 | 74.8 | 71.1 |
+| lee2024_figshare | in | height | 33,625 | 98.2% | 264 | 40 | 99.1 | 92.0 |
 
 ## Sizes: which way round
 

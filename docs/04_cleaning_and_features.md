@@ -28,6 +28,35 @@ Lee records 469 auction-house names. Two problems:
 
 `house_tier` marks the big three of contemporary art (Christie's, Sotheby's, Phillips). They hold 59% of Lee lots.
 
+## Correction: Lee's genre codes
+
+*Found on 22 December 2026, while starting 2.4. It changes figures published in Phase 1.*
+
+Lee's `genre` column mostly holds numbers, with no codebook. In Phase 1 we took the meanings from the authors' own model table, whose columns matched the codes with zero disagreements. **Those column names are wrong, so our "paintings" were prints.** The works themselves show it:
+
+| Code | Authors' column | Really | Evidence |
+|---|---|---|---|
+| 1 | Photography | **painting** | Richter's *Abstraktes Bild* ($46M), Ruscha's *Smash*, Hockney's *Beverly Hills Housewife* |
+| 2 | Print | **photograph** | Sugimoto, Sherman, Goldin; 36% of its lots are in sales named only for photographs, against 0.2–0.3% for the others |
+| 3 | Sculpture | **work on paper** | Pettibon and Hockney drawings, Johns's *Zero through Nine*; not one of 24,624 lots has a depth |
+| 4 | Painting | **print** | Hockney and Johns lithographs; 52% of its lots are in print and edition sales |
+| 5, 6 | Others | **ceramics, rugs** | Grayson Perry pots; Robert Indiana's LOVE rugs |
+
+| | Before | After |
+|---|---:|---:|
+| Lee paintings | 19,342 | **33,625** |
+| Model A training lots (sold, priced) | 15,344 | **28,607** |
+| Model B lots (2008 on) | 13,946 | **17,369** |
+| Lee works on paper (flagged) | 342 | **24,966** |
+
+**Why we missed it.** "Zero disagreements" felt like proof, but the authors' columns were made *from* the codes. Comparing them compared the same fact with itself. It's like confirming a trade against a report generated from your own blotter: it will always tie out. A check only counts if it could have failed, so the new evidence is all independent of the codes: what the sale was called, whether a lot has a depth, and famous works whose medium anyone can look up.
+
+**Now the build would catch it.** `seeds/known_work.csv` lists nine famous works that must land in the right category, and sales named for photographs or prints must hold at least 80% of them (on the real data, 98% and 85%). Swap two codes, and the build stops.
+
+**What it didn't affect.** Dollars, hammer prices, house names and sizes were worked out over every lot, whatever its category, so they stand.
+
+**A limit that remains.** The source files works by technique. So a few unique canvases made with inkjet printing are coded as prints or photographs, such as Richard Prince's *Nurses* and Wade Guyton's untitled works. They stay excluded for now.
+
 ## 2.2 Sizes, supports and attributions ✅
 
 Two derived tables, `artwork_physical` and `event_attribution`, built by `sql/derive/40_artwork.sql`. `v_event_value` carries `height_cm`, `width_cm`, `area_cm2`, `orientation`, `shape`, `support` and `attribution`.

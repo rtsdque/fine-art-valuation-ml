@@ -17,7 +17,7 @@ uv run python -I -m fineart.db.build
 | **Engine** | DuckDB: one file, no server, fast for analysis, plain SQL |
 | **What's in it** | 198,291 events, 178,847 artworks, 5,687 artists, 10,200 auction sales, 512,243 money amounts |
 | **Grain** | One **event** per raw record: an auction lot, or one entry in a dealer's stock book |
-| **Modelling scope** | 99,390 events are core paintings, 1,684 are flagged works on paper, and the rest are kept but excluded |
+| **Modelling scope** | 113,673 events are core paintings, 26,308 are flagged works on paper, and the rest are kept but excluded *(corrected in Phase 2, with Lee's genre codes)* |
 
 Five design decisions carry most of the weight:
 
@@ -175,8 +175,8 @@ The first two are worth remembering. **Column names lie, and the build should no
 
 | Set | Events | Notes |
 |---|---:|---|
-| **Model A** (fair value): sold Lee paintings with a price | 15,344 | Auction lots by living artists; 95% from 1999–2015 |
-| **Model B** (sold/unsold): Lee paintings, 2008 onward | 13,946 | 27.9% bought in (inferred) |
+| **Model A** (fair value): sold Lee paintings with a price | 28,607 | Auction lots by living artists; 76% from 1999–2015 |
+| **Model B** (sold/unsold): Lee paintings, 2008 onward | 17,369 | 27.7% bought in (inferred) |
 | **Model C** (long-run index): dealer sales of paintings with a price and a year | 53,488 | 98% from 1861–1965; mostly francs and dollars |
 | Dealer round trips: paintings with both purchase cost and sale price | 51,657 | a buy price and a sell price for the same object |
 

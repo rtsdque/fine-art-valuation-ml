@@ -28,16 +28,17 @@ LEE_COLUMNS = [
     "height", "width", "depth", "provenance",
 ]  # fmt: skip
 LEE_ROWS = [
+    # Genre codes: 1 = painting, 4 = print (see object_category_map.csv).
     # A sold painting, hammer price, estimate code 0 (USD).
-    ["1", "10", "501", "Pierre Soulages", "Noir lumière", "French", "1919", "1990", "4",
+    ["1", "10", "501", "Pierre Soulages", "Noir lumière", "French", "1919", "1990", "1",
      "Christie", "New York", "Lot 1", "100000", "Post-War", "May 10, 2010", "2010",
      "100,000", "USD", "Hammer", "80,000", "120,000", "0", "3", "40", "30", "0", ""],
     # A painting with no price but an estimate: a bought-in lot (code 2 = GBP).
-    ["2", "10", "502", "Pierre Soulages", "Peinture", "French", "1919", "1985", "4",
+    ["2", "10", "502", "Pierre Soulages", "Peinture", "French", "1919", "1985", "1",
      "Sotheby", "London", "Lot 2", ".", "Contemporary", "June 30, 2011", "2011",
      "", "", "", "50,000", "70,000", "2", "3", "50", "40", "0", ""],
     # A print sold in GBP, buyer's premium included; this row teaches code 2 = GBP.
-    ["3", "11", "503", "David Hockney", "Pool", "British", "1937", "1980", "2",
+    ["3", "11", "503", "David Hockney", "Pool", "British", "1937", "1980", "4",
      "Sotheby", "London", "Lot 3", "2400", "Prints", "June 30, 2011", "2011",
      "1,500", "GBP", "Premium", "1,000", "1,500", "2", "8", "20", "20", "0", ""],
     # A work on paper sold in EUR, at a house whose '&' was exported as an HTML code.
@@ -46,12 +47,12 @@ LEE_ROWS = [
      "Works on Paper", "Karl &amp; Faber", "Munich", "Lot 4", "13000", "Art", "May 1, 2008",
      "2008", "10,000", "EUR", "Hammer", "8,000", "12,000", "1", "17", "10", "0", "0", ""],
     # A Beijing lot whose currency was exported as a bare '4' (yuan).
-    ["5", "13", "505", "Zeng Fanzhi", "Mask", "Chinese", "1964", "1996", "4",
+    ["5", "13", "505", "Zeng Fanzhi", "Mask", "Chinese", "1964", "1996", "1",
      "Poly International Auction", "Beijing", "Lot 5", "15000", "Spring", "June 4, 2010",
      "2010", "100,000", "4", "Premium", "90,000", "110,000", "4", "3", "70", "60", "0", ""],
     # Phillips under its 2000s name. A $400,000 hammer plus its premium: 25% of the first
     # $50,000 and 20% of the next $350,000 = $482,500.
-    ["6", "14", "506", "Gerhard Richter", "Abstraktes Bild", "German", "1932", "1990", "4",
+    ["6", "14", "506", "Gerhard Richter", "Abstraktes Bild", "German", "1932", "1990", "1",
      "Phillips de Pury", "New York", "Lot 6", "482500", "Evening Sale", "November 9, 2009",
      "2009", "482,500", "USD", "Premium", "400,000", "600,000", "0", "3", "40", "30", "0", ""],
 ]  # fmt: skip
@@ -467,7 +468,7 @@ def lee_lot(case_id: int, house: str, sale: str, hammer: int, rate: float) -> li
     price = round(hammer * (1 + rate))
     return [
         str(case_id), "99", str(case_id), "Test Artist", f"Work {case_id}", "American", "1950",
-        "2000", "4", house, "New York", f"Lot {case_id}", str(price), sale, "May 12, 2010",
+        "2000", "1", house, "New York", f"Lot {case_id}", str(price), sale, "May 12, 2010",
         "2010", f"{price:,}", "USD", "Premium", f"{hammer * 0.8:,.0f}", f"{hammer * 1.2:,.0f}",
         "0", "3", "40", "30", "0", "",
     ]  # fmt: skip
@@ -595,3 +596,28 @@ def test_sizes_read_the_wrong_way_round_stop_the_build(tmp_path):
             db_path=tmp_path / "fineart.duckdb",
             report_path=None,
         )
+
+
+# ---------------------------------------------------------------- Lee's category codes
+
+
+def lee_row(case_id, artist, title, genre, sale):
+    """One sold Lee lot, of the given genre code, in the given sale."""
+    return [
+        str(case_id), "", str(case_id), artist, title, "", "1950", "1990", genre, "Sotheby",
+        "New York", f"Lot {case_id}", "5000", sale, "May 12, 2010", "2010", "5,000", "USD",
+        "Hammer", "4,000", "6,000", "0", "3", "20", "30", "0", "",
+    ]  # fmt: skip
+
+
+def test_a_famous_work_in_the_wrong_category_stops_the_build(tmp_path):
+    """Lee's own table calls code 1 "Photography". Richter's Abstraktes Bild says otherwise."""
+    mislabelled = lee_row(47161, "Gerhard Richter", "Abstraktes Bild", "4", "Evening Sale")
+    with pytest.raises(BuildError, match="well-known works in the wrong category"):
+        build_with(tmp_path, [mislabelled])
+
+
+def test_a_photograph_sale_full_of_paintings_stops_the_build(tmp_path):
+    lots = [lee_row(200 + i, "A. Artist", f"View {i}", "1", "Photographs") for i in range(100)]
+    with pytest.raises(BuildError, match="sales named for one medium"):
+        build_with(tmp_path, lots)

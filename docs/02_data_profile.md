@@ -44,7 +44,7 @@ One auction lot by one of 842 living contemporary artists, for example *Lot 135,
 |---|---|
 | Rows | 114,283 (each `lot_num` unique) |
 | Sale years | 1960–2015, but thin early: 90% of rows are from 1996 onward, 59% from 2008 onward |
-| Paintings | 19,342 rows (17%). The rest are photographs, prints and sculpture |
+| Paintings | 33,625 rows (29%). The rest are works on paper, photographs, prints and sculpture. *(Corrected in Phase 2: first published as 19,342, which were really prints. See below.)* |
 | Price recorded | 81.2% of rows. Median $13,634; 90th percentile $170,000; top price $46.4M |
 | Pre-sale estimate | 86.5% have a low estimate and 80.9% a high estimate |
 | Price basis | 45% hammer, 36% with premium, 19% missing (exactly the unpriced rows) |
@@ -78,7 +78,7 @@ The market didn't go from selling everything to failing to sell 30% overnight. W
 
 | Issue | Detail | Plan |
 |---|---|---|
-| **Coded fields with no codebook** | `genre`, `country`, `materials` and `est_currency` mostly hold numbers (e.g. genre `4`) | Genre is solved: joining to the model table on `case_id` gives a perfect mapping, 1 = Photography, 2 = Print, 3 = Sculpture, 4 = Painting, with zero disagreements. Infer the others the same way, or ask the authors |
+| **Coded fields with no codebook** | `genre`, `country`, `materials` and `est_currency` mostly hold numbers (e.g. genre `4`) | **Genre: 1 = painting, 2 = photograph, 3 = work on paper, 4 = print, 5 = ceramics, 6 = rugs.** *Corrected in Phase 2.* We first copied the labels from the model table's columns (1 = Photography, 2 = Print, 3 = Sculpture, 4 = Painting), because they matched with zero disagreements. They're shifted; see [the Phase 2 write-up](04_cleaning_and_features.md#correction-lees-genre-codes). Ask the authors about the others |
 | **Which currency the estimates are in** | Sale-currency USD rows all have `est_currency` 0, but so do some GBP and EUR rows | Verify before comparing price with estimate. The price-vs-estimate shares in the generated report are provisional until then |
 | **Hammer vs premium mix** | 45% of prices are hammer, 36% include the buyer's premium | Convert everything to one basis using each house's historical premium schedule. Otherwise the model learns the fee table, not the art |
 | **Old file encoding** | The file is Windows-1252, not UTF-8 | Read it with an explicit encoding, then store as UTF-8 |
