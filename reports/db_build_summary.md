@@ -4,7 +4,7 @@
 
 ## Checks
 
-Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers; every attribution qualifier matches exactly one rule; dealer landscapes come out wider than tall and portraits taller than wide; the same artists' paintings are the same size in both dealer books; no object is offered twice in one sale; the repeat-sale matching agrees with the lots' own provenance at least 90% of the time; nine well-known works are in the right category, and photograph and print sales hold at least 80% of them.
+Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers; every attribution qualifier matches exactly one rule; dealer landscapes come out wider than tall and portraits taller than wide; the same artists' paintings are the same size in both dealer books; no object is offered twice in one sale; the repeat-sale matching agrees with the lots' own provenance at least 90% of the time; artist track records match a direct recount of what was known 30 days before the sale; nine well-known works are in the right category, and photograph and print sales hold at least 80% of them.
 
 **Warnings** (expected; handled in Phase 2):
 
@@ -427,6 +427,28 @@ Prices are never used to make a match, so they can test one. Spread of the log p
 | 2. repeats found by matching | 611 | 0.65 |
 | 3. different works, same artist, size and year | 9,635 | 0.79 |
 
+## Artist track records
+
+`artist_snapshot`: what was known about the artist 30 days before each Lee painting's sale. *R² of log price* is the share of price variation that each number explains by itself.
+
+| sold | paintings | no_price_history_share | median_prices_5y | artist_median_r2_ratio | size_r2_ratio |
+|---|---|---|---|---|---|
+| 1. to 1994 | 4,809 | 4.6% | 21.0 | 0.46 | 0.24 |
+| 2. 1995-2004 | 6,590 | 2.9% | 34.0 | 0.49 | 0.23 |
+| 3. 2005-2015 | 22,226 | 1.9% | 47.0 | 0.45 | 0.19 |
+
+## Artist track records: does a history of failing predict failing?
+
+Paintings offered from 2010, by the share of the artist's paintings that failed to sell in the years before (artists with 10 or more offered; Lee records failures properly from 2008).
+
+| failed_before | paintings | failed_this_time_share |
+|---|---|---|
+| 1. under 10% | 743 | 17.2% |
+| 2. 10-20% | 2,673 | 16.6% |
+| 3. 20-30% | 3,556 | 27.4% |
+| 4. 30-40% | 2,545 | 32.1% |
+| 5. 40% or more | 1,815 | 39.2% |
+
 ## Supports
 
 Read from the dealer books' medium text, for the few works where it is recorded. Lee's materials are an uncoded number.
@@ -460,8 +482,8 @@ Catalogue qualifiers on each event, in categories (`seeds/attribution_map.csv`).
 | attributed | 29 | 48 | 0 | Attributed; attributed; attribué à |
 | collaboration | 41 | 34 | 0 | and Bard, John; and Boudewyns, A.F. (I); and Francken, Frans; and Francken, Frans (II) |
 | uncertain | 69 | 3 | 0 | ?; or Batoni; ou Piazza, C.; possibly by |
-| follower | 4 | 5 | 0 | follower of; manner of; style of; style |
 | reattributed | 7 | 2 | 0 | changed from; changé de; re-attributed to Diepenbeeck |
+| follower | 4 | 5 | 0 | follower of; manner of; style of; style |
 
 ## Dates
 

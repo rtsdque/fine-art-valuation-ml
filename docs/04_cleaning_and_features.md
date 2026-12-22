@@ -13,8 +13,8 @@ Phase 1 stored the data **as recorded**. Phase 2 adds **judgements** on top, suc
 | 2.3a | Money in US dollars and constant 2025 dollars | JST and FRED (approved and downloaded) | ✅ Done |
 | 2.3b | Fee basis: premium-inclusive prices back to hammer | Published fee schedules | ✅ Done |
 | 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | ✅ Done |
-| 2.5 | `artist_snapshot`: career features as of each sale date, never after | 2.3 | |
-| 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | |
+| 2.5 | `artist_snapshot`: each artist's track record as of each sale, never after | 2.3 | ✅ Done |
+| 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | Next |
 | 2.7 | Phase 2 quiz | | |
 
 ## 2.1 Auction houses ✅
@@ -256,17 +256,65 @@ It isn't typical. The median painting gained **4.7% a year in real terms, and 34
 
 Among repeat sales documented by provenance that involve a painting, about 10% call the same object a painting at one sale and something else, usually a work on paper, at the other. That gives a rough error rate for the category field, which the painting filter depends on.
 
-## 2.5 `artist_snapshot` (planned)
+## 2.5 Artist track records ✅
 
-These are the features from your Phase 1 Q13, computed for each lot **strictly before its sale date, excluding the whole sale**:
+The best single clue to a painting's price is what the artist's other paintings have sold for. It's also the easiest place to cheat by accident, because the database knows how everything turned out. `artist_snapshot` has one row for each of the 114,283 Lee lots, holding only what was known **30 days before the sale**.
 
-- lots offered and sold so far
-- bought-in rate
-- median and highest real hammer price over the past 5 years
-- years since the artist's first auction appearance
-- age at sale
+| Feature | Meaning |
+|---|---|
+| `artist_age`, `years_since_first_lot` | Where the artist is in their career |
+| `prior_lots`, `prior_lots_same_kind` | How much auction history there is, in all media and in this one |
+| `days_since_last_lot` | How recently the artist's market was tested |
+| `median_hammer_5y`, `max_hammer_5y` | The usual and the highest price in the last five years, in 2025 dollars |
+| `median_hammer_per_cm2_5y` | The usual price for the size |
+| `bought_in_share_5y` | The share of the artist's lots that failed to sell |
+| `prices_5y`, `offered_5y` | How many lots those figures rest on, so a model can learn how far to trust them |
 
-`n_prior_sales` is stored beside each feature, so the model can learn how far to trust it. A test picks lots and asserts that no input is dated on or after the sale. The Lee authors' own `prev_*` columns get the same audit before we consider them.
+### Three choices
+
+- **The clock stops 30 days early, not the day before.** The big houses hold their sales in the same week, after the catalogues are printed. For a third of paintings, the artist's last one sold within 7 days, too late to use in a valuation. Waiting costs almost nothing: in a quick test on 7,498 paintings sold from 2011, price variation explained was 0.707 with a one-day gap and 0.706 with 30 days.
+- **Like is compared with like.** A painting's history is the artist's other paintings. In the same test, size plus the artist's median explained 0.62 of price variation using paintings only, and 0.41 when prints and photographs were mixed in.
+- **Failures count only from 2008**, when Lee starts recording them properly. Counting earlier years would make every artist look as if they never failed.
+
+(That test trained on sales before 2011 and scored later ones. It ignores any overall shift in price level, so read it as a comparison between features, not as the accuracy of a finished model.)
+
+### Proof that nothing leaks
+
+1. **The rule is in the window itself.** Every calculation ends 30 days before the lot's own date, so the lot, the rest of its sale and everything later are never in view.
+2. **A second count.** Each build recounts about 2,000 lots a different way (a plain join with a date filter) and stops if any number differs.
+3. **Rewriting the future.** A test changes every result the valuer couldn't have known, turning sales into failures and failures into $9 million sales. No track record may move. Then it changes one result the valuer *did* know and checks that the record does move, so the test is able to fail.
+
+### Does it say anything?
+
+By itself, the artist's median price explains 45–49% of the variation in painting prices, about twice as much as size (19–24%). Still, guessing that median is within a factor of two of the real price only 48% of the time (artists with five or more recent prices). The rest is the painting itself, which is Phase 3's job.
+
+A record of failing also predicts failing. These are paintings offered from 2010, by artists with ten or more offered in the years before:
+
+| Failed before | Paintings | Failed this time |
+|---|---:|---:|
+| under 10% | 743 | 17.2% |
+| 10–20% | 2,673 | 16.6% |
+| 20–30% | 3,556 | 27.4% |
+| 30–40% | 2,545 | 32.1% |
+| 40% or more | 1,815 | 39.2% |
+
+**Cold starts:** 844 paintings (2.5%) have no price history at all, and 2,407 more have fewer than five prices. Those need other evidence, such as size, medium, house and estimate.
+
+### The authors' own features fail the audit
+
+Lee's model table ships with ready-made career features and no description of how they were made. So [`audit_lee_features.py`](../src/fineart/profiling/audit_lee_features.py) rebuilds them from the raw sales; if a formula gives back the published numbers, that's how they were made. The full result is in the [audit report](../reports/lee_feature_audit.md).
+
+| Columns | What they really are | Verdict |
+|---|---|---|
+| `meanprice_year`, `cnt_*`, `cot_*` and similar | Averages over the whole calendar year, **including the lot's own price** and later sales (99–100% of lots reproduced) | Never use |
+| `price_usd_prev_5_mean` and similar | The artist's previous five lots, **including others in the same sale** (in 78% of two-lot sales, one lot's history contains the other's price) | Replaced by `artist_snapshot` |
+| Exhibitions and ranking | One figure per calendar year, so a February sale can include November's shows | Not used; safe only with a one-year lag |
+
+The first group matters most. When an artist sold one work in a country that year, `cnt_mean` *is* that work's price per square inch, so it "predicts" it perfectly (R² 1.00). An honest version, using the year before the sale, scores 0.27. Over all lots it's 0.37 against 0.25.
+
+*Finance analogy:* it's like testing a trading rule on 2 January with that year's average price as an input. The backtest looks brilliant and can't be traded.
+
+This says how the columns were made. It doesn't say the authors' published results are wrong: we haven't checked which columns their models used.
 
 ## Deferred, with reasons
 

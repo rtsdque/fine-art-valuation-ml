@@ -28,7 +28,7 @@ The models are benchmarked against auction-house pre-sale estimates. An estimate
 |---|---|---|
 | 0 | Orientation: market primer, system design, roadmap | ✅ Done |
 | 1 | Data sourcing and database design | ✅ Done |
-| 2 | Cleaning and feature engineering | 🔄 In progress: auction houses, money, hammer prices, sizes, attributions and repeat sales done |
+| 2 | Cleaning and feature engineering | 🔄 In progress: auction houses, money, hammer prices, sizes, attributions, repeat sales and artist track records done |
 | 3 | Exploratory analysis and market index | |
 | 4 | Fair value model (regression) | |
 | 5 | Sell-through model (classification) | |
@@ -71,6 +71,7 @@ uv run python -m fineart.ingest.download --list
 uv run python -m fineart.ingest.download --stage phase1
 uv run python -m fineart.ingest.download --stage phase2
 uv run python -I -m fineart.profiling.profile_raw
+uv run python -I -m fineart.profiling.audit_lee_features
 uv run python -I -m fineart.db.build
 uv run pytest
 ```

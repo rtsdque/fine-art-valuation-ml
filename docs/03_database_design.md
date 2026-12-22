@@ -191,7 +191,7 @@ The database stores facts as recorded. Judgements come next phase, each with its
 - **Goupil's cost currency:** blank in 79% of rows. It is almost certainly francs, but that's a decision to make and record, not to assume while loading.
 - **Dimensions:** parse "25 X 20 1/4" and decide the units for each source.
 - **Entity resolution:** link Lee artists to ULAN through Wikidata; match the remaining Knoedler names; link repeat sales in the Lee data.
-- **`artist_snapshot`:** point-in-time career features (sales so far, price history, exhibitions) computed *as of* each event date, never after it. That's the leakage rule from your Phase 0 quiz, built into a table.
+- **`artist_snapshot`:** point-in-time career features (sales so far, price history, failure rate) computed *as of* 30 days before each sale, never after. That's the leakage rule from your Phase 0 quiz, built into a table. *Built in Phase 2: see the [write-up](04_cleaning_and_features.md#25-artist-track-records-).*
 - **`guarantee_type`:** the column exists, but no open source records guarantees. It's there for when an auction house's own data plugs in.
 
 ---

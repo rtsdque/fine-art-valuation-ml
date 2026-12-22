@@ -16,9 +16,9 @@ What it does, in order:
    dropped or guessed silently.
 5. Assembles the core tables (sql/90_assemble.sql) and runs integrity checks.
 6. Derives the Phase 2 tables (sql/derive/*.sql), such as cleaned auction-house
-   names, dollar values, hammer prices and repeat sales, and checks them. The core
-   tables keep the facts as recorded; derived tables hold the judgements, each with
-   its rule in a seed file or SQL comment.
+   names, dollar values, hammer prices, repeat sales and artist track records, and
+   checks them. The core tables keep the facts as recorded; derived tables hold the
+   judgements, each with its rule in a seed file or SQL comment.
 7. Writes reports/db_build_summary.md (aggregates only, safe to commit).
 
 The database is built in a temporary file and only replaces
@@ -353,6 +353,38 @@ DERIVED_CHECKS = {
                sum(agree) / sum(agree + contradict) AS agree_share
         FROM repeat_match_grade
         HAVING sum(agree + contradict) >= 50 AND agree_share < 0.9""",
+    # The snapshot uses window frames; this recounts about 2,000 lots with a plain join and an
+    # explicit date filter. The two would have to be wrong in the same way to agree.
+    "artist track records that differ from a direct recount of the lots known 30 days before "
+    "the sale": """
+        WITH lee AS (
+            SELECT event_id, source_row, artist_id, object_category, event_date, outcome,
+                   CASE WHEN outcome = 'sold' THEN hammer_price_usd_2025 END AS hammer
+            FROM v_event_value WHERE source_id = 'lee2024_figshare'
+        ),
+        recount AS (
+            SELECT x.event_id, count(e.event_id) AS prior_lots,
+                   count(e.hammer) FILTER (WHERE e.object_category = x.object_category
+                       AND e.event_date >= x.event_date - INTERVAL 5 YEARS) AS prices_5y,
+                   median(e.hammer) FILTER (WHERE e.object_category = x.object_category
+                       AND e.event_date >= x.event_date - INTERVAL 5 YEARS) AS median_hammer_5y,
+                   count(*) FILTER (WHERE e.object_category = x.object_category
+                       AND e.event_date >= x.event_date - INTERVAL 5 YEARS
+                       AND year(e.event_date) >= 2008 AND e.outcome = 'bought_in') AS bought_in
+            FROM lee x
+            LEFT JOIN lee e ON e.artist_id = x.artist_id
+                           AND date_diff('day', e.event_date, x.event_date) >= 30
+            WHERE x.source_row % greatest(1, (SELECT count(*) // 2000 FROM lee)) = 0
+            GROUP BY ALL
+        )
+        SELECT r.event_id, r.prior_lots, s.prior_lots AS snapshot_lots,
+               r.median_hammer_5y, s.median_hammer_5y AS snapshot_median
+        FROM recount r LEFT JOIN artist_snapshot s USING (event_id)
+        WHERE r.prior_lots IS DISTINCT FROM s.prior_lots
+           OR r.prices_5y IS DISTINCT FROM s.prices_5y
+           OR r.bought_in <> round(coalesce(s.bought_in_share_5y * s.offered_5y, 0))
+           OR abs(r.median_hammer_5y / s.median_hammer_5y - 1) > 1e-9
+           OR (r.median_hammer_5y IS NULL) <> (s.median_hammer_5y IS NULL)""",
     "default premium rate more than 2.5 points from the median rate fitted for houses": """
         SELECT s.rate_1 AS default_rate, median(f.rate) AS median_fitted_rate
         FROM premium_schedule s CROSS JOIN premium_rate_fit f
@@ -817,6 +849,42 @@ REPORT_SECTIONS = [
         GROUP BY ALL ORDER BY 1""",
     ),
     (
+        "Artist track records",
+        "`artist_snapshot`: what was known about the artist 30 days before each Lee painting's "
+        "sale. *R² of log price* is the share of price variation that each number explains by "
+        "itself.",
+        """
+        SELECT CASE WHEN v.event_year < 1995 THEN '1. to 1994'
+                    WHEN v.event_year < 2005 THEN '2. 1995-2004'
+                    ELSE '3. 2005-2015' END AS sold,
+               count(*) AS paintings,
+               avg((s.prices_5y = 0)::INTEGER) AS no_price_history_share,
+               median(s.prices_5y) AS median_prices_5y,
+               corr(ln(nullif(v.hammer_price_usd_2025, 0)), ln(s.median_hammer_5y)) ** 2
+                   AS artist_median_r2_ratio,
+               corr(ln(nullif(v.hammer_price_usd_2025, 0)), ln(v.area_cm2)) ** 2 AS size_r2_ratio
+        FROM artist_snapshot s JOIN v_event_value v USING (event_id)
+        WHERE v.object_category = 'painting'
+        GROUP BY ALL ORDER BY 1""",
+    ),
+    (
+        "Artist track records: does a history of failing predict failing?",
+        "Paintings offered from 2010, by the share of the artist's paintings that failed to sell "
+        "in the years before (artists with 10 or more offered; Lee records failures properly "
+        "from 2008).",
+        """
+        SELECT CASE WHEN s.bought_in_share_5y < 0.1 THEN '1. under 10%'
+                    WHEN s.bought_in_share_5y < 0.2 THEN '2. 10-20%'
+                    WHEN s.bought_in_share_5y < 0.3 THEN '3. 20-30%'
+                    WHEN s.bought_in_share_5y < 0.4 THEN '4. 30-40%'
+                    ELSE '5. 40% or more' END AS failed_before,
+               count(*) AS paintings,
+               avg((e.outcome = 'bought_in')::INTEGER) AS failed_this_time_share
+        FROM artist_snapshot s JOIN event e USING (event_id)
+        WHERE s.object_category = 'painting' AND s.offered_5y >= 10 AND e.event_year >= 2010
+        GROUP BY ALL ORDER BY 1""",
+    ),
+    (
         "Supports",
         "Read from the dealer books' medium text, for the few works where it is recorded. "
         "Lee's materials are an uncoded number.",
@@ -876,7 +944,8 @@ def write_report(con: duckdb.DuckDBPyConnection, result: BuildResult, path: Path
         "every attribution qualifier matches exactly one rule; dealer landscapes come out "
         "wider than tall and portraits taller than wide; the same artists' paintings are the "
         "same size in both dealer books; no object is offered twice in one sale; the repeat-sale "
-        "matching agrees with the lots' own provenance at least 90% of the time; nine well-known "
+        "matching agrees with the lots' own provenance at least 90% of the time; artist track "
+        "records match a direct recount of what was known 30 days before the sale; nine well-known "
         "works are in the right category, and photograph and print sales hold at least 80% of "
         "them.",
         "",

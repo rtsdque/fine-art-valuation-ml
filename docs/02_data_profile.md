@@ -82,7 +82,7 @@ The market didn't go from selling everything to failing to sell 30% overnight. W
 | **Which currency the estimates are in** | Sale-currency USD rows all have `est_currency` 0, but so do some GBP and EUR rows | Verify before comparing price with estimate. The price-vs-estimate shares in the generated report are provisional until then |
 | **Hammer vs premium mix** | 45% of prices are hammer, 36% include the buyer's premium | Convert everything to one basis using each house's historical premium schedule. Otherwise the model learns the fee table, not the art |
 | **Old file encoding** | The file is Windows-1252, not UTF-8 | Read it with an explicit encoding, then store as UTF-8 |
-| **Artist features in the model table** | Columns like `price_usd_prev_5_mean` summarise an artist's earlier sales | Leakage audit: check each one uses only sales *before* the lot's date |
+| **Artist features in the model table** | Columns like `price_usd_prev_5_mean` summarise an artist's earlier sales | **Audited in Phase 2: they leak.** The yearly columns include the lot's own price, and the `prev_*` columns include other lots in the same sale. We use [our own](04_cleaning_and_features.md#25-artist-track-records-) instead |
 | **Images** | `img_link` points to a third-party image host | Not ours to redistribute. Don't download them; see the [audit](01_data_source_audit.md) |
 
 ---
@@ -176,7 +176,7 @@ Two gaps remain, and the write-up will state them plainly:
 1. Do the unpriced rows in `transactions.csv` represent bought-in lots, and did the underlying source start recording them in 2007?
 2. Is there a codebook for `country`, `materials` and `est_currency`?
 3. Are the estimates in the sale currency?
-4. Are the `prev_*` artist features computed only from earlier sales?
+4. Are the `prev_*` artist features computed only from earlier sales? *(Answered in Phase 2: no. They include other lots in the same sale; see the [audit](../reports/lee_feature_audit.md).)*
 
 ---
 

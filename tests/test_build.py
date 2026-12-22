@@ -13,13 +13,14 @@ expected dollar values can be worked out by hand (see make_macro).
 
 import csv
 import math
+import shutil
 from pathlib import Path
 
 import duckdb
 import pandas as pd
 import pytest
 
-from fineart.db.build import BuildError, build
+from fineart.db.build import DERIVED_CHECKS, BuildError, build
 
 LEE_COLUMNS = [
     "case_id", "sales_id", "lot_num", "artist_name", "lot_title", "nationality",
@@ -771,3 +772,80 @@ def test_matching_that_provenance_contradicts_stops_the_build(tmp_path):
         ]  # fmt: skip
     with pytest.raises(BuildError, match="provenance contradicts"):
         build_with(tmp_path, lots)
+
+
+# ---------------------------------------------------------------- artist track records
+
+HISTORY = [
+    # (case ID, title, date, hammer, extra)
+    (401, "Too Old", "March 1, 2005", 10_000, {}),  # over five years before lot 410
+    (402, "Sold", "May 12, 2009", 20_000, {}),
+    (403, "Failed", "May 12, 2009", None, {}),
+    (404, "A Print", "June 12, 2009", 500, {"genre": "4"}),
+]
+TARGET = (410, "Target", "May 12, 2010", 50_000, {})
+UNKNOWABLE = [
+    (405, "Two Weeks Before", "April 28, 2010", 30_000, {}),
+    (411, "Same Sale", "May 12, 2010", 70_000, {}),
+    (412, "The Next Day", "May 13, 2010", None, {}),
+    (413, "Next Year", "May 12, 2011", 90_000, {}),
+]
+
+
+def snapshots(tmp_path, lots, until=410):
+    result = build_with(tmp_path, [offer(i, t, d, h, artist="Theo Track", **extra)
+                                   for i, t, d, h, extra in lots])  # fmt: skip
+    con = duckdb.connect(str(result.db_path), read_only=True)
+    rows = con.execute(
+        "SELECT * FROM artist_snapshot WHERE event_id IN "
+        f"(SELECT 'lee:' || i FROM range(401, {until + 1}) r(i)) ORDER BY event_id"
+    ).fetchall()
+    names = [c[0] for c in con.description]
+    con.close()
+    return {row[0]: dict(zip(names, row, strict=True)) for row in rows}
+
+
+def test_track_record_counts_only_what_was_known(tmp_path):
+    s = snapshots(tmp_path, [*HISTORY, TARGET, *UNKNOWABLE])["lee:410"]
+    assert str(s["as_of_date"]) == "2010-04-12"
+    assert (s["prior_lots"], s["prior_lots_same_kind"]) == (4, 3)  # not the four unknowable ones
+    assert s["artist_age"] == 60
+    assert s["years_since_first_lot"] == pytest.approx(5.2, abs=0.01)
+    assert s["days_since_last_lot"] == 365
+    # One price in five years: 20,000 in 2009, in 2025 dollars.
+    assert s["prices_5y"] == 1
+    assert s["median_hammer_5y"] == pytest.approx(20_000 * fred_cpi(2025) / fred_cpi(2009))
+    # Two paintings offered since 2008, one of them unsold.
+    assert (s["offered_5y"], s["bought_in_share_5y"]) == (2, 0.5)
+    first = snapshots(tmp_path / "first", [HISTORY[0]])["lee:401"]
+    assert (first["prior_lots"], first["median_hammer_5y"], first["bought_in_share_5y"]) == (
+        0, None, None,
+    )  # fmt: skip
+
+
+def test_changing_the_future_never_changes_the_past(tmp_path):
+    """Rewrite every result the valuer couldn't have known. No track record may move."""
+
+    def flip(lot):
+        case_id, title, date, hammer, extra = lot
+        return (case_id, title, date, None if hammer else 9_000_000, extra)
+
+    before = snapshots(tmp_path / "a", [*HISTORY, TARGET, *UNKNOWABLE])
+    future = [flip(lot) for lot in (TARGET, *UNKNOWABLE)]
+    after = snapshots(tmp_path / "b", [*HISTORY, *future])
+    assert after == before
+    # The test can fail: rewriting something the valuer did know moves the record.
+    past = [*HISTORY[:1], flip(HISTORY[1]), *HISTORY[2:]]
+    assert snapshots(tmp_path / "c", [*past, TARGET, *UNKNOWABLE])["lee:410"] != before["lee:410"]
+
+
+def test_a_leaking_track_record_would_stop_the_build(repeat_db, tmp_path):
+    label = next(k for k in DERIVED_CHECKS if k.startswith("artist track records"))
+    assert repeat_db.execute(DERIVED_CHECKS[label]).fetchall() == []
+    path = repeat_db.execute("SELECT path FROM duckdb_databases() WHERE NOT internal").fetchone()[0]
+    copy = tmp_path / "leaky.duckdb"
+    shutil.copy(path, copy)
+    con = duckdb.connect(str(copy))
+    con.execute("UPDATE artist_snapshot SET prior_lots = prior_lots + 1 WHERE event_id = 'lee:313'")
+    assert [row[0] for row in con.execute(DERIVED_CHECKS[label]).fetchall()] == ["lee:313"]
+    con.close()
