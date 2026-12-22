@@ -16,8 +16,9 @@ What it does, in order:
    dropped or guessed silently.
 5. Assembles the core tables (sql/90_assemble.sql) and runs integrity checks.
 6. Derives the Phase 2 tables (sql/derive/*.sql), such as cleaned auction-house
-   names, and checks them. The core tables keep the facts as recorded; derived
-   tables hold the judgements, each with its rule in a seed file or SQL comment.
+   names, dollar values and hammer prices, and checks them. The core tables keep
+   the facts as recorded; derived tables hold the judgements, each with its rule in
+   a seed file or SQL comment.
 7. Writes reports/db_build_summary.md (aggregates only, safe to commit).
 
 The database is built in a temporary file and only replaces
@@ -269,6 +270,17 @@ DERIVED_CHECKS = {
         SELECT house_group FROM ref_house_tier
         WHERE house_group NOT IN (SELECT house_group FROM ref_house_group_map)
           AND house_group NOT IN (SELECT house_name FROM house)""",
+    "premium schedules that do not turn prices back into round hammers "
+    "(under 80% round, 20+ lots)": """
+        SELECT house_group, currency, schedule_from, count(*) AS lots,
+               avg(hammer_is_round::INTEGER) AS round_share
+        FROM hammer_price WHERE hammer_method = 'schedule'
+        GROUP BY ALL HAVING count(*) >= 20 AND avg(hammer_is_round::INTEGER) < 0.8""",
+    "default premium rate more than 2.5 points from the median rate fitted for houses": """
+        SELECT s.rate_1 AS default_rate, median(f.rate) AS median_fitted_rate
+        FROM premium_schedule s CROSS JOIN premium_rate_fit f
+        WHERE s.house_group = '*' AND f.accepted
+        GROUP BY ALL HAVING abs(s.rate_1 - median(f.rate)) > 0.025""",
 }
 
 
@@ -302,6 +314,13 @@ WARNING_CHECKS = {
         GROUP BY ALL ORDER BY ALL""",
     "Lee sales whose lots imply exchange rates more than 2% apart": """
         SELECT count(*) FROM sale_fx WHERE rate_spread > 0.02 HAVING count(*) > 0""",
+    "sales a premium schedule fits badly, probably special terms or VAT on the premium "
+    "(sales, lots; 8+ lots, under 50% round)": """
+        SELECT count(*), sum(lots) FROM (
+            SELECT sale_id, count(*) AS lots FROM hammer_price
+            WHERE hammer_method = 'schedule' GROUP BY sale_id
+            HAVING count(*) >= 8 AND avg(hammer_is_round::INTEGER) < 0.5)
+        HAVING count(*) > 0""",
     "house_group_map.csv entries that match no house in the data": """
         SELECT list(house_name ORDER BY house_name) FROM ref_house_group_map
         WHERE house_name NOT IN (SELECT house_name FROM house)
@@ -331,7 +350,7 @@ def md_table(con: duckdb.DuckDBPyConnection, sql: str) -> str:
         if isinstance(value, bool):
             return "yes" if value else "no"
         if isinstance(value, float):
-            return f"{value:.1%}" if "share" in name else f"{value:,.1f}"
+            return f"{value:.1%}" if "share" in name or name.endswith("rate") else f"{value:,.1f}"
         if isinstance(value, int):
             return str(value) if "year" in name or name == "code" else f"{value:,}"
         return str(value).replace("|", "/")
@@ -526,6 +545,48 @@ REPORT_SECTIONS = [
         ORDER BY c.year""",
     ),
     (
+        "Hammer prices",
+        "Lee prices from late 2006 include the buyer's premium; `sql/derive/30_hammer.sql` "
+        "takes it back out. `round_share` is the share of hammer prices that are round to two "
+        "significant figures, as real hammer prices almost always are: the test that a rule "
+        "is right. Premium-inclusive prices are round about 22% of the time.",
+        """
+        SELECT price_basis, hammer_method, count(*) AS lots,
+               avg(hammer_is_round::INTEGER) AS round_share,
+               median(premium_share) AS median_premium_share
+        FROM hammer_price GROUP BY ALL ORDER BY price_basis, lots DESC""",
+    ),
+    (
+        "Premium schedules against the data",
+        "One row per line of `seeds/premium_schedule.csv` (rates as shares of the hammer: "
+        "rate 1 up to limit 1, rate 2 up to limit 2, rate 3 above). `evidence`: `press` = a "
+        "press report gives the schedule; `data` = found by fitting sales.",
+        """
+        SELECT s.house_group, s.currency, s.valid_from::TEXT AS valid_from,
+               s.valid_to::TEXT AS valid_to,
+               concat_ws(' / ', format('{}%', round(s.rate_1 * 100, 1)),
+                         format('{}%', round(s.rate_2 * 100, 1)),
+                         format('{}%', round(s.rate_3 * 100, 1))) AS rates,
+               concat_ws(' / ', format('{:,}', s.up_to_1::BIGINT),
+                         format('{:,}', s.up_to_2::BIGINT)) AS limits,
+               s.evidence, count(h.event_id) AS lots,
+               avg(h.hammer_is_round::INTEGER) AS round_share
+        FROM premium_schedule s
+        LEFT JOIN hammer_price h
+               ON h.hammer_method = 'schedule' AND h.house_group = s.house_group
+              AND h.currency = s.currency AND h.schedule_from = s.valid_from
+        WHERE s.house_group <> '*'
+        GROUP BY ALL ORDER BY 1, 2, 3""",
+    ),
+    (
+        "Premium rates fitted for houses with no schedule",
+        "The flat rate that turns the most prices round, used when it does so for at least "
+        "half of at least 30 prices. The 15 largest:",
+        """
+        SELECT house_group, currency, lots, rate AS fitted_rate, round_share, accepted
+        FROM premium_rate_fit ORDER BY lots DESC LIMIT 15""",
+    ),
+    (
         "Dates",
         "",
         """
@@ -557,7 +618,8 @@ def write_report(con: duckdb.DuckDBPyConnection, result: BuildResult, path: Path
         "Passed: every raw value mapped; for each source, CSV records = rows loaded = events; "
         "every artwork has an event; primary and foreign keys enforced by DuckDB; "
         "Lee estimate-currency codes agree with sale currencies at 99% or more; "
-        "every auction event has a decoded house name with no HTML codes left.",
+        "every auction event has a decoded house name with no HTML codes left; "
+        "every premium schedule turns at least 80% of its prices back into round hammers.",
         "",
     ]
     if result.warnings:

@@ -9,9 +9,9 @@ Phase 1 stored the data **as recorded**. Phase 2 adds **judgements** on top, suc
 | Step | What | Needs | Status |
 |---|---|---|---|
 | 2.1 | Auction houses: decode names, group renamed companies, mark the big three | Nothing new | ✅ Done |
-| 2.2 | Sizes, supports and attributions: dimensions in cm, canvas/panel/paper, "copy after" / "school of" | Nothing new | |
+| 2.2 | Sizes, supports and attributions: dimensions in cm, canvas/panel/paper, "copy after" / "school of" | Nothing new | Next |
 | 2.3a | Money in US dollars and constant 2025 dollars | JST and FRED (approved and downloaded) | ✅ Done |
-| 2.3b | Fee basis: premium-inclusive prices back to hammer | Published fee schedules | Next |
+| 2.3b | Fee basis: premium-inclusive prices back to hammer | Published fee schedules | ✅ Done |
 | 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | |
 | 2.5 | `artist_snapshot`: career features as of each sale date, never after | 2.3 | |
 | 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | |
@@ -32,9 +32,7 @@ Lee records 469 auction-house names. Two problems:
 
 Every price has to be on **one basis**, in **one currency** and at **one price level** before prices from 1872 Paris and 2012 New York can share a model. Three conversions, each kept in its own column so you can see every step:
 
-1. **Fee basis to hammer (2.3b, next).** Estimates are set on the hammer price, and Model A will predict hammer prices. The buyer's premium is added back only for display. A finding that makes this much easier: **Lee prices include the premium only from 2006 onward**, another recording change like the buy-ins. Before 2006, every price is already a hammer price, so the conversion needs only the 2006–2015 fee schedules:
-   - The big three: their published schedules, one row per change, each with a source.
-   - Other houses (11,391 lots): a documented typical rate, with a flag saying the hammer price is estimated rather than exact.
+1. **Fee basis to hammer (2.3b ✅).** Estimates are set on the hammer price, and Model A will predict hammer prices. The buyer's premium is added back only for display. A finding that makes this much easier: **Lee prices include the premium only from late 2006 onward**, another recording change like the buy-ins. Before that, every price is already a hammer price, so the conversion needs only the 2006–2015 fee schedules.
 2. **Currency to US dollars (2.3a ✅).**
 3. **Inflation to constant 2025 dollars (2.3a ✅).**
 
@@ -74,6 +72,40 @@ The medians sit near zero, so the units are right. The ±7% spread is movement w
 **Example:** your Vermeer, *La Peseuse de perles*, sold by Knoedler for $145,000 in 1911, is **$4.93 million in 2025 dollars**.
 
 **Left for later:** 4,532 Goupil sales before 1870 (no JST rate or US index) keep their francs. They can still enter the Phase 3 index in francs, because the franc was tied to gold.
+
+### 2.3b Hammer prices ✅
+
+The table `hammer_price` puts every Lee price on the hammer basis and records which rule did it. `v_event_value` carries the result as `hammer_price`, `hammer_price_usd` and `hammer_price_usd_2025` (converted at the same exchange rate as the price).
+
+| Method | Lots | Rule |
+|---|---:|---|
+| `recorded` | 51,437 | Lee recorded the hammer price itself (everything before late 2006) |
+| `schedule` | 29,559 | The house's fee schedule for that currency and date (`seeds/premium_schedule.csv`) |
+| `house_rate` | 5,074 | A house with no schedule: a flat rate fitted from its own prices (below) |
+| `default_rate` | 6,338 | Everything else: 25% |
+| `no_premium` | 389 | Sales that charged no premium, mostly charity auctions |
+
+**Turning a price back into a hammer.** The big houses charge the premium in tiers. Christie's New York from June 2008: 25% of the hammer up to $50,000, 20% of the part up to $1m, 12% above. So a $50,000 hammer costs $62,500, and a $1m hammer costs $1,202,500. A price of $1,082,500 falls between the two, in the 20% tier, so the hammer is $50,000 + ($1,082,500 − $62,500) ÷ 1.2 = **$900,000**.
+
+**How we know a schedule is right: the round-number test.** Auctioneers take bids in steps (… 800,000, 850,000, 900,000 …), so a hammer price is almost always round to two significant figures. That holds for 95% of the hammer prices Lee recorded at the big three. Premium-inclusive prices are round only 22% of the time. With the right schedule, the hammers come back round; with a wrong one, they don't. It's like working back from a restaurant bill that includes a service charge: guess the right percentage and the menu prices come out as round numbers, guess wrong and you get £23.47. The build runs this test on every schedule and stops if any turns fewer than 80% of its prices back into round hammers. Today the lowest is 85%, and the schedules average 95.6%: as round as real hammer prices.
+
+**Where the schedules came from.**
+
+- **Press reports**, cited in the seed: Christie's moves to 25% in September 2007, its June 2008, March 2013 and September 2013 threshold changes, and Sotheby's 2008, 2013 and 2015 changes.
+- **The data**, for everything else. For each house, currency and quarter we tried hundreds of candidate schedules and kept the one that made the most hammers round. Then each change date was pinned down by scoring the sales either side of it under the old and new schedule. Things the press didn't tell us:
+  - Christie's London limits were always exactly half the New York dollar amounts: $20,000 / £10,000, $50,000 / £25,000, and in mid-2013 **$75,000 / £37,500**.
+  - Christie's London moved to £50,000 / £1m between its sales of 17 and 18 October 2013, three weeks after New York.
+  - Phillips matched each change, weeks to months later (November 2007, June 2008, April 2013).
+  - Before September 2007 the premium was 20% up to $500,000 at Christie's and $200,000 at Phillips, 12% above.
+- **Validation.** Every sale near every change date agrees with the seed, except two Phillips benefit sales that no schedule fits. The top lots match published results. For example, Richter's *Abstraktes Bild* (Sotheby's London, February 2015) sold for £30,389,000, and we recover the published £27,000,000 hammer.
+
+**Houses with no schedule.** The same test fits one flat rate per house and currency, trying every rate from 0% to 35% in half-point steps. The best rate is used if it makes at least half of at least 30 prices round; a wrong rate manages about one in five. 27 house–currency pairs qualify (5,074 lots), almost all at 24–25%. The rest (6,338 lots) get the default 25%, which is the median of the fitted rates. The build checks that the default stays within 2.5 points of that median. For these lots the hammer is an estimate, good to a few percent: many European houses add VAT to the premium, which a flat rate can't follow.
+
+**Sales that charged no premium.** 17 sales (389 lots) were recorded "with premium", but their prices are already round. Most are benefit auctions (for the Guggenheim, MOCA, the New Museum, Artists for Haiti), where the buyer pays no premium. The price is the hammer.
+
+**What's left.** 8 sales (190 lots) fit their house's schedule badly; the build counts them in a warning. Six are Christie's sales in Milan and Amsterdam, where VAT is added to the premium: the schedule × 1.20 (Italian VAT) or × 1.21 (Dutch VAT) fits them. The other two are charity sales with a reduced premium: Sotheby's (RED) auction in 2008 (a flat 10% fits) and Christie's *The 11th Hour* in 2013 (5%). They keep the house schedule, so their hammers are about 4% too high (the VAT sales: more premium came off than we take off) or 12–16% too low (the charity sales). That's 190 of 41,360 premium-inclusive prices.
+
+**Check against the estimates.** Estimates are set on the hammer basis. For scheduled lots, the median price is 1.41 times the low estimate before conversion and 1.14 times after: back in line with the lots Lee recorded at hammer (1.20 times).
 
 ## 2.4 Repeat sales (planned)
 

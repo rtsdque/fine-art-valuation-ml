@@ -4,7 +4,7 @@
 
 ## Checks
 
-Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left.
+Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers.
 
 **Warnings** (expected; handled in Phase 2):
 
@@ -12,6 +12,7 @@ Passed: every raw value mapped; for each source, CSV records = rows loaded = eve
 - amounts with an unknown currency: [('getty_goupil', 'price', 24), ('getty_goupil', 'purchase_cost', 33353), ('getty_knoedler', 'price', 14), ('getty_knoedler', 'purchase_cost', 77)]
 - sold events with no usable date: [('getty_goupil', 1522), ('getty_knoedler', 433)]
 - amounts that could not be put in US dollars (method, count): [('getty_goupil', 'price', 'unknown_currency', 1), ('getty_goupil', 'purchase_cost', 'unknown_currency', 1), ('getty_knoedler', 'price', 'unknown_currency', 14), ('getty_knoedler', 'purchase_cost', 'unknown_currency', 77), ('lee2024_figshare', 'estimate_high', 'no_rate', 83), ('lee2024_figshare', 'estimate_low', 'no_rate', 86)]
+- sales a premium schedule fits badly, probably special terms or VAT on the premium (sales, lots; 8+ lots, under 50% round): [(8, 190)]
 
 ## Tables
 
@@ -266,6 +267,84 @@ For each Lee sale, the dollar rate its sold lots imply, compared with JST's rate
 | 2008 | bls | 12 | 215.3 | 1.5 |
 | 2015 | bls | 12 | 237.0 | 1.4 |
 | 2025 | bls | 11 | 321.9 | 1.0 |
+
+## Hammer prices
+
+Lee prices from late 2006 include the buyer's premium; `sql/derive/30_hammer.sql` takes it back out. `round_share` is the share of hammer prices that are round to two significant figures, as real hammer prices almost always are: the test that a rule is right. Premium-inclusive prices are round about 22% of the time.
+
+| price_basis | hammer_method | lots | round_share | median_premium_share |
+|---|---|---|---|---|
+| hammer | recorded | 51,437 | 93.5% | 0.0% |
+| premium | schedule | 29,559 | 95.6% | 25.0% |
+| premium | default_rate | 6,338 | 23.8% | 25.0% |
+| premium | house_rate | 5,074 | 69.0% | 25.0% |
+| premium | no_premium | 389 | 95.4% | 0.0% |
+
+## Premium schedules against the data
+
+One row per line of `seeds/premium_schedule.csv` (rates as shares of the hammer: rate 1 up to limit 1, rate 2 up to limit 2, rate 3 above). `evidence`: `press` = a press report gives the schedule; `data` = found by fitting sales.
+
+| house_group | currency | valid_from | valid_to | rates | limits | evidence | lots | round_share |
+|---|---|---|---|---|---|---|---|---|
+| Christie's | EUR | 2008-06-02 | 2013-03-10 | 25.0% / 20.0% / 12.0% | 20,000 / 1,000,000 | data | 622 | 85.2% |
+| Christie's | EUR | 2013-03-11 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 30,000 / 1,200,000 | data | 536 | 86.0% |
+| Christie's | GBP | 2007-09-01 | 2008-06-01 | 25.0% / 20.0% / 12.0% | 10,000 / 250,000 | press | 494 | 98.0% |
+| Christie's | GBP | 2008-06-02 | 2013-03-10 | 25.0% / 20.0% / 12.0% | 25,000 / 500,000 | data | 2,466 | 97.6% |
+| Christie's | GBP | 2013-03-11 | 2013-10-17 | 25.0% / 20.0% / 12.0% | 37,500 / 750,000 | data | 435 | 96.3% |
+| Christie's | GBP | 2013-10-18 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | data | 990 | 97.3% |
+| Christie's | HKD | 2007-09-01 | 2008-06-01 | 25.0% / 20.0% / 12.0% | 150,000 / 4,000,000 | data | 29 | 93.1% |
+| Christie's | HKD | 2008-06-02 | 2013-03-10 | 25.0% / 20.0% / 12.0% | 400,000 / 8,000,000 | data | 130 | 98.5% |
+| Christie's | HKD | 2013-03-11 | 2013-09-29 | 25.0% / 20.0% / 12.0% | 600,000 / 12,000,000 | data | 26 | 100.0% |
+| Christie's | HKD | 2013-09-30 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 800,000 / 15,000,000 | data | 91 | 98.9% |
+| Christie's | USD | 2006-01-01 | 2007-08-31 | 20.0% / 12.0% | 500,000 | data | 42 | 92.9% |
+| Christie's | USD | 2007-09-01 | 2008-06-01 | 25.0% / 20.0% / 12.0% | 20,000 / 500,000 | press | 757 | 98.2% |
+| Christie's | USD | 2008-06-02 | 2013-03-10 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | press | 3,445 | 98.2% |
+| Christie's | USD | 2013-03-11 | 2013-09-29 | 25.0% / 20.0% / 12.0% | 75,000 / 1,500,000 | press | 521 | 94.0% |
+| Christie's | USD | 2013-09-30 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 100,000 / 2,000,000 | press | 1,667 | 96.7% |
+| Phillips | GBP | 2006-01-01 | 2007-11-14 | 20.0% / 12.0% | 250,000 | data | 121 | 99.2% |
+| Phillips | GBP | 2007-11-15 | 2008-06-28 | 25.0% / 20.0% / 12.0% | 10,000 / 250,000 | data | 205 | 96.6% |
+| Phillips | GBP | 2008-06-29 | 2013-04-28 | 25.0% / 20.0% / 12.0% | 25,000 / 500,000 | data | 1,840 | 97.6% |
+| Phillips | GBP | 2013-04-29 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | data | 915 | 97.7% |
+| Phillips | USD | 2006-01-01 | 2007-11-14 | 20.0% / 12.0% | 200,000 | data | 188 | 93.6% |
+| Phillips | USD | 2007-11-15 | 2008-06-28 | 25.0% / 20.0% / 12.0% | 20,000 / 500,000 | data | 487 | 98.2% |
+| Phillips | USD | 2008-06-29 | 2013-04-28 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | data | 2,548 | 97.6% |
+| Phillips | USD | 2013-04-29 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 100,000 / 2,000,000 | data | 1,259 | 99.3% |
+| Sotheby's | EUR | 2007-09-21 | 2008-06-24 | 25.0% / 20.0% / 12.0% | 5,000 / 400,000 | data | 100 | 96.0% |
+| Sotheby's | EUR | 2008-06-25 | 2013-03-18 | 25.0% / 20.0% / 12.0% | 15,000 / 800,000 | data | 598 | 96.8% |
+| Sotheby's | EUR | 2013-03-19 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 30,000 / 1,200,000 | data | 186 | 95.7% |
+| Sotheby's | GBP | 2007-09-21 | 2008-06-24 | 25.0% / 20.0% / 12.0% | 10,000 / 250,000 | data | 326 | 98.2% |
+| Sotheby's | GBP | 2008-06-25 | 2013-03-18 | 25.0% / 20.0% / 12.0% | 25,000 / 500,000 | data | 2,020 | 96.2% |
+| Sotheby's | GBP | 2013-03-19 | 2015-02-09 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | data | 716 | 97.3% |
+| Sotheby's | GBP | 2015-02-10 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 100,000 / 1,800,000 | data | 287 | 96.2% |
+| Sotheby's | HKD | 2007-09-21 | 2008-06-24 | 25.0% / 20.0% / 12.0% | 150,000 / 4,000,000 | data | 31 | 100.0% |
+| Sotheby's | HKD | 2008-06-25 | 2013-03-18 | 25.0% / 20.0% / 12.0% | 400,000 / 8,000,000 | data | 177 | 98.9% |
+| Sotheby's | HKD | 2013-03-19 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 800,000 / 15,000,000 | data | 231 | 99.6% |
+| Sotheby's | USD | 2007-09-21 | 2008-06-24 | 25.0% / 20.0% / 12.0% | 20,000 / 500,000 | data | 721 | 86.0% |
+| Sotheby's | USD | 2008-06-25 | 2013-03-18 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | press | 2,730 | 89.9% |
+| Sotheby's | USD | 2013-03-19 | 2015-02-09 | 25.0% / 20.0% / 12.0% | 100,000 / 2,000,000 | press | 1,512 | 89.6% |
+| Sotheby's | USD | 2015-02-10 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 200,000 / 3,000,000 | press | 110 | 93.6% |
+
+## Premium rates fitted for houses with no schedule
+
+The flat rate that turns the most prices round, used when it does so for at least half of at least 30 prices. The 15 largest:
+
+| house_group | currency | lots | fitted_rate | round_share | accepted |
+|---|---|---|---|---|---|
+| Villa Grisebach Auktionen | EUR | 1,172 | 22.0% | 36.1% | no |
+| Dorotheum | EUR | 995 | 25.0% | 49.2% | no |
+| Artcurial | EUR | 817 | 30.0% | 16.9% | no |
+| Bonhams | GBP | 719 | 25.0% | 56.7% | yes |
+| Bonhams | USD | 662 | 25.0% | 67.1% | yes |
+| Cornette de Saint Cyr | EUR | 567 | 25.0% | 39.5% | no |
+| Rago Arts & Auction Center | USD | 493 | 25.0% | 59.4% | yes |
+| Lempertz | EUR | 485 | 22.0% | 37.3% | no |
+| Swann Galleries | USD | 453 | 20.0% | 48.3% | no |
+| Heritage Auctions | USD | 444 | 25.0% | 60.1% | yes |
+| im Kinsky Kunst Auktionen | EUR | 369 | 25.0% | 96.5% | yes |
+| Ketterer Kunst | EUR | 324 | 25.0% | 63.9% | yes |
+| Los Angeles Modern Auctions | USD | 323 | 25.0% | 71.5% | yes |
+| Wright | USD | 261 | 25.0% | 71.6% | yes |
+| Bloomsbury Auctions | GBP | 226 | 24.0% | 90.7% | yes |
 
 ## Dates
 

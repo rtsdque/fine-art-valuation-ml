@@ -28,7 +28,7 @@ The models are benchmarked against auction-house pre-sale estimates. An estimate
 |---|---|---|
 | 0 | Orientation: market primer, system design, roadmap | ✅ Done |
 | 1 | Data sourcing and database design | ✅ Done |
-| 2 | Cleaning and feature engineering | 🔄 In progress: auction houses done |
+| 2 | Cleaning and feature engineering | 🔄 In progress: auction houses, US and 2025 dollars, hammer prices done |
 | 3 | Exploratory analysis and market index | |
 | 4 | Fair value model (regression) | |
 | 5 | Sell-through model (classification) | |

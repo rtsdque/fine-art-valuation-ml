@@ -131,25 +131,3 @@ FROM valued v
 LEFT JOIN us_cpi c ON c.year = v.value_year
 CROSS JOIN (SELECT cpi FROM us_cpi WHERE year = 2025) ref;
 ALTER TABLE amount_value ADD PRIMARY KEY (event_id, amount_type);
-
--- Everything about an event in one row: v_event_money plus dollar values and house.
-CREATE VIEW v_event_value AS
-WITH w AS (
-    SELECT event_id,
-        max(amount_usd)      FILTER (WHERE amount_type = 'price')         AS price_usd,
-        max(amount_usd_2025) FILTER (WHERE amount_type = 'price')         AS price_usd_2025,
-        any_value(fx_method) FILTER (WHERE amount_type = 'price')         AS price_fx_method,
-        max(amount_usd)      FILTER (WHERE amount_type = 'estimate_low')  AS estimate_low_usd,
-        max(amount_usd)      FILTER (WHERE amount_type = 'estimate_high') AS estimate_high_usd,
-        max(amount_usd_2025) FILTER (WHERE amount_type = 'estimate_low')  AS estimate_low_usd_2025,
-        max(amount_usd_2025) FILTER (WHERE amount_type = 'estimate_high') AS estimate_high_usd_2025,
-        max(amount_usd)      FILTER (WHERE amount_type = 'purchase_cost') AS purchase_cost_usd,
-        max(amount_usd_2025) FILTER (WHERE amount_type = 'purchase_cost') AS purchase_cost_usd_2025,
-        bool_or(currency_assumed)                                         AS currency_assumed
-    FROM amount_value
-    GROUP BY event_id
-)
-SELECT v.*, w.* EXCLUDE (event_id), h.house_group, h.house_tier
-FROM v_event_money v
-LEFT JOIN w USING (event_id)
-LEFT JOIN house h ON h.source_id = v.source_id AND h.venue_raw = v.venue;

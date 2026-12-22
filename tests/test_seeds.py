@@ -1,6 +1,7 @@
 """The reference mappings in src/fineart/db/seeds/ are data. These tests keep them consistent."""
 
 import csv
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,7 @@ def rows(name: str) -> list[dict[str, str]]:
         ("category_scope.csv", ("object_category",)),
         ("house_group_map.csv", ("house_name",)),
         ("house_tier.csv", ("house_group",)),
+        ("premium_schedule.csv", ("house_group", "currency", "valid_from")),
     ],
 )
 def test_keys_are_unique(name, key):
@@ -77,3 +79,59 @@ def test_house_vocabularies():
 def test_the_big_three():
     majors = {r["house_group"] for r in rows("house_tier.csv") if r["tier"] == "major"}
     assert majors == {"Christie's", "Sotheby's", "Phillips"}
+
+
+# ---------------------------------------------------------------- buyer's premium schedules
+
+
+def schedules() -> list[dict]:
+    """premium_schedule.csv with dates as dates and blanks as None."""
+    out = []
+    for row in rows("premium_schedule.csv"):
+        row = {k: (v or None) for k, v in row.items()}
+        row["valid_from"] = date.fromisoformat(row["valid_from"])
+        row["valid_to"] = date.fromisoformat(row["valid_to"])
+        out.append(row)
+    return out
+
+
+def test_one_default_premium_row():
+    defaults = [r for r in schedules() if r["house_group"] == "*"]
+    assert len(defaults) == 1
+    assert defaults[0]["currency"] == "*" and defaults[0]["evidence"] == "default"
+    assert defaults[0]["up_to_1"] is None  # a flat rate
+
+
+def test_premium_schedules_do_not_overlap():
+    """A lot must match at most one schedule: a house's periods in a currency never overlap."""
+    by_key: dict[tuple, list] = {}
+    for r in schedules():
+        assert r["valid_from"] <= r["valid_to"], r
+        by_key.setdefault((r["house_group"], r["currency"]), []).append(r)
+    for key, periods in by_key.items():
+        periods.sort(key=lambda r: r["valid_from"])
+        for earlier, later in zip(periods, periods[1:], strict=False):
+            assert earlier["valid_to"] < later["valid_from"], f"{key}: periods overlap"
+
+
+def test_premium_tiers_are_well_formed():
+    """Tiers fill from the first, rates fall as the hammer rises, and limits rise."""
+    for r in schedules():
+        tiers = [(r["rate_1"], r["up_to_1"]), (r["rate_2"], r["up_to_2"]), (r["rate_3"], None)]
+        used = [(rate, limit) for rate, limit in tiers if rate is not None]
+        assert tiers[: len(used)] == used, f"tiers must fill from the first: {r}"
+        rates = [float(rate) for rate, _ in used]
+        limits = [float(limit) for _, limit in used[:-1] if limit is not None]
+        assert len(limits) == len(rates) - 1, f"every tier but the last needs a limit: {r}"
+        assert used[-1][1] is None, f"the last tier has no limit: {r}"
+        assert all(0 < rate < 0.5 for rate in rates), r
+        assert rates == sorted(rates, reverse=True), r
+        assert limits == sorted(limits), r
+
+
+def test_premium_evidence():
+    known_groups = {r["house_group"] for r in rows("house_tier.csv")} | {"*"}
+    for r in schedules():
+        assert r["evidence"] in {"press", "data", "default"}, r
+        assert (r["evidence"] == "press") == (r["source_url"] is not None), r
+        assert r["house_group"] in known_groups, r

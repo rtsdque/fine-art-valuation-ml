@@ -4,7 +4,7 @@ The sample rows copy the quirks found in the real data: a Windows-1252 file,
 a price recorded as '.', a currency recorded as '4', a cost the Getty marked
 "[rayé]", a duplicated record number, a painting on paper, a month of 0, an
 auction-house name with an HTML code in it, a blank currency, a franc
-before and after the 1960 redenomination.
+before and after the 1960 redenomination, prices that include the buyer's premium.
 
 Small stand-ins for the macro files are written too, with round numbers so the
 expected dollar values can be worked out by hand (see make_macro).
@@ -47,10 +47,11 @@ LEE_ROWS = [
     ["5", "13", "505", "Zeng Fanzhi", "Mask", "Chinese", "1964", "1996", "4",
      "Poly International Auction", "Beijing", "Lot 5", "15000", "Spring", "June 4, 2010",
      "2010", "100,000", "4", "Premium", "90,000", "110,000", "4", "3", "70", "60", "0", ""],
-    # Phillips under its 2000s name.
+    # Phillips under its 2000s name. A $400,000 hammer plus its premium: 25% of the first
+    # $50,000 and 20% of the next $350,000 = $482,500.
     ["6", "14", "506", "Gerhard Richter", "Abstraktes Bild", "German", "1932", "1990", "4",
-     "Phillips de Pury", "New York", "Lot 6", "500000", "Evening Sale", "November 9, 2009",
-     "2009", "500,000", "USD", "Premium", "400,000", "600,000", "0", "3", "40", "30", "0", ""],
+     "Phillips de Pury", "New York", "Lot 6", "482500", "Evening Sale", "November 9, 2009",
+     "2009", "482,500", "USD", "Premium", "400,000", "600,000", "0", "3", "40", "30", "0", ""],
 ]  # fmt: skip
 
 DATE_COLUMNS = [
@@ -416,3 +417,101 @@ def test_missing_macro_file_says_how_to_download_it(tmp_path):
     (raw / "fred_cpi/CPIAUCNS.csv").unlink()
     with pytest.raises(BuildError, match="--stage phase2"):
         build(raw_dir=raw, work_dir=tmp_path / "work", db_path=tmp_path / "db", report_path=None)
+
+
+# ---------------------------------------------------------------- hammer prices
+
+
+def hammer(con, event_id):
+    return one(
+        con,
+        "SELECT hammer, hammer_method, schedule_from::TEXT, flat_rate FROM hammer_price "
+        "WHERE event_id = ?",
+        event_id,
+    )
+
+
+def test_premium_comes_out_by_the_house_schedule(db):
+    # Phillips, New York, 2009: 25% to $50,000, 20% to $1m. $482,500 paid = $400,000 hammer.
+    assert hammer(db, "lee:6") == (400_000, "schedule", "2008-06-29", None)
+    # Sotheby's London, 2011: 25% of a hammer under 25,000 pounds. 1,500 paid = 1,200.
+    assert hammer(db, "lee:3") == (1_200, "schedule", "2008-06-25", None)
+    # In dollars, at the rate Lee used for the price: 2,400 x 1,200 / 1,500.
+    row = one(db, "SELECT hammer_price_usd FROM v_event_value WHERE event_id = 'lee:3'")
+    assert row == (pytest.approx(1_920),)
+
+
+def test_recorded_hammer_prices_are_kept(db):
+    assert hammer(db, "lee:1") == (100_000, "recorded", None, None)
+
+
+def test_house_with_no_schedule_gets_the_default_rate(db):
+    # Poly International has no schedule and too few lots to fit one: 25%.
+    assert hammer(db, "lee:5") == (80_000, "default_rate", None, 0.25)
+
+
+# Round hammer prices; with any premium added, most of them stop being round.
+HAMMERS = range(41_000, 71_000, 1_000)
+
+
+def lee_lot(case_id: int, house: str, sale: str, hammer: int, rate: float) -> list[str]:
+    """A New York lot sold on 12 May 2010 for hammer x (1 + rate), recorded with the premium."""
+    price = round(hammer * (1 + rate))
+    return [
+        str(case_id), "99", str(case_id), "Test Artist", f"Work {case_id}", "American", "1950",
+        "2000", "4", house, "New York", f"Lot {case_id}", str(price), sale, "May 12, 2010",
+        "2010", f"{price:,}", "USD", "Premium", f"{hammer * 0.8:,.0f}", f"{hammer * 1.2:,.0f}",
+        "0", "3", "40", "30", "0", "",
+    ]  # fmt: skip
+
+
+def build_with(tmp_path, lots):
+    return build(
+        raw_dir=make_raw(tmp_path, lee_rows=LEE_ROWS + lots),
+        work_dir=tmp_path / "work",
+        db_path=tmp_path / "fineart.duckdb",
+        report_path=None,
+    )
+
+
+@pytest.fixture(scope="module")
+def premium_db(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("premium")
+    charity = [lee_lot(100 + i, "Christie", "Benefit Auction", h, 0.0) for i, h in
+               enumerate(HAMMERS[:8])]  # fmt: skip
+    testhaus = [lee_lot(200 + i, "Testhaus", "Evening Sale", h, 0.24) for i, h in
+                enumerate(HAMMERS)]  # fmt: skip
+    result = build_with(tmp, charity + testhaus)
+    con = duckdb.connect(str(result.db_path), read_only=True)
+    yield con
+    con.close()
+
+
+def test_charity_sale_with_round_prices_charged_no_premium(premium_db):
+    # Recorded "with premium", but every price is round: the house charged none.
+    assert hammer(premium_db, "lee:100") == (41_000, "no_premium", None, None)
+
+
+def test_house_rate_is_fitted_from_its_prices(premium_db):
+    # 30 lots at a house with no schedule: 24% is the rate that turns them back into round
+    # hammer prices.
+    assert hammer(premium_db, "lee:201") == (42_000, "house_rate", None, 0.24)
+    fit = one(premium_db, "SELECT lots, rate, round_share, accepted FROM premium_rate_fit "
+                          "WHERE house_group = 'Testhaus'")  # fmt: skip
+    assert fit == (30, 0.24, 1.0, True)
+
+
+def test_wrong_premium_schedule_stops_the_build(tmp_path):
+    """If Christie's had charged 20%, its 25% schedule would leave the hammers unround."""
+    lots = [lee_lot(100 + i, "Christie", "Evening Sale", h, 0.20) for i, h in
+            enumerate(HAMMERS[:20])]  # fmt: skip
+    with pytest.raises(BuildError, match="premium schedules that do not turn"):
+        build_with(tmp_path, lots)
+
+
+def test_default_premium_rate_must_match_the_fitted_rates(tmp_path):
+    """The 25% default is only kept while houses with enough data charge about that."""
+    lots = [lee_lot(200 + i, "Testhaus", "Evening Sale", h, 0.18) for i, h in
+            enumerate(HAMMERS)]  # fmt: skip
+    with pytest.raises(BuildError, match="default premium rate"):
+        build_with(tmp_path, lots)
