@@ -1,0 +1,2 @@
+source_id,currency,note
+getty_goupil,FRF,"Goupil was a Paris firm. Its clerks left the currency blank on 79% of purchase costs; where they filled it in, it is francs 99% of the time. The build re-checks that share (at least 95%) before using this default. Knoedler has no default: its filled-in purchase currencies are only 48% dollars."

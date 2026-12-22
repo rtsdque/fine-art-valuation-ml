@@ -3,13 +3,18 @@
 The sample rows copy the quirks found in the real data: a Windows-1252 file,
 a price recorded as '.', a currency recorded as '4', a cost the Getty marked
 "[rayé]", a duplicated record number, a painting on paper, a month of 0, an
-auction-house name with an HTML code in it.
+auction-house name with an HTML code in it, a blank currency, a franc
+before and after the 1960 redenomination.
+
+Small stand-ins for the macro files are written too, with round numbers so the
+expected dollar values can be worked out by hand (see make_macro).
 """
 
 import csv
 from pathlib import Path
 
 import duckdb
+import pandas as pd
 import pytest
 
 from fineart.db.build import BuildError, build
@@ -66,13 +71,14 @@ GOUPIL_ROWS = [
     ["G-2", "g-object-1", "Monet", "MONET, CLAUDE", "French", "", "500019484", "Marine",
      "Paysage", "Peinture", "", "54 X 65", "", "1880", "0", "0", "", "", "",
      "Non vendu", "", "", "", "", "580 [rayé]", ""],
-    # A record number that appears twice; a "painting" whose medium is paper.
+    # A record number that appears twice; a "painting" whose medium is paper;
+    # a cost with the currency left blank, bought before 1870.
     ["G-3", "g-object-2", "Cabanel", "CABANEL, ALEXANDRE", "French", "", "500017530",
-     "Etude", "Portrait", "Peinture", "Papier", "", "", "1875", "1", "1", "", "", "",
-     "Annulé", "", "", "", "", "300", "francs"],
+     "Etude", "Portrait", "Peinture", "Papier", "", "", "1865", "1", "1", "", "", "",
+     "Annulé", "", "", "", "", "300", ""],
     ["G-3", "g-object-2", "Cabanel", "CABANEL, ALEXANDRE", "French", "", "500017530",
-     "Etude", "Portrait", "Peinture", "Papier", "", "", "1875", "1", "1", "", "", "",
-     "Annulé", "", "", "", "", "300", "francs"],
+     "Etude", "Portrait", "Peinture", "Papier", "", "", "1865", "1", "1", "", "", "",
+     "Annulé", "", "", "", "", "300", ""],
 ]  # fmt: skip
 
 KNOEDLER_COLUMNS = [
@@ -90,7 +96,54 @@ KNOEDLER_ROWS = [
      "", "", "1910", "1", "1", "", "", "", "Unsold", "", "", "", "", "", ""],
     ["K-3", "", "Rodin", "RODIN, AUGUSTE", "French", "", "Bust", "Portrait", "Sculpture", "",
      "", "", "1920", "6", "1", "", "", "", "Expensed", "", "", "", "", "200", "cadre compris"],
+    # Bought in Paris after the 1960 redenomination: new francs.
+    ["K-4", "200", "Dubuffet", "DUBUFFET, JEAN", "French", "", "Paysage", "Landscape",
+     "Painting", "", "", "", "1962", "3", "1", "1963", "4", "2", "Sold", "Galerie X", "Mr. Y",
+     "20000", "dollars", "50000", "francs"],
 ]  # fmt: skip
+
+# Stand-in macro data. JST rates are units of local currency per dollar at year end.
+FRA_1872_YEAR_END = 0.0512  # 0.05 in every other year before 1960, so 1872 uses the midpoint
+
+
+def jst_row(iso: str, year: int) -> dict:
+    xrusd = {
+        "USA": 1.0,
+        "FRA": FRA_1872_YEAR_END if year == 1872 else (0.05 if year < 1960 else 5.0),
+        "GBR": 0.2,
+        "DEU": 4e-12 if year < 1924 else 4.0,
+    }[iso]
+    return {
+        "year": year,
+        "country": iso,
+        "iso": iso,
+        "cpi": 8.0,
+        "xrusd": xrusd,
+        "stir": 3.0,
+        "ltrate": 4.0,
+        "eq_tr": 0.05,
+        "bond_tr": 0.03,
+        "housing_tr": 0.04,
+        "safe_tr": 0.02,
+    }
+
+
+def fred_cpi(year: int) -> float:
+    """The stand-in BLS index: 10 in 1913, rising by 2 a year (234 in 2025)."""
+    return 10.0 + (year - 1913) * 2
+
+
+def make_macro(raw: Path) -> None:
+    jst = pd.DataFrame(
+        [jst_row(iso, y) for iso in ("USA", "FRA", "GBR", "DEU") for y in range(1870, 2021)]
+    )
+    (raw / "jst_macrohistory").mkdir(parents=True, exist_ok=True)
+    jst.to_excel(raw / "jst_macrohistory/JSTdatasetR6.xlsx", index=False)
+    months = [
+        [f"{y}-{m:02d}-01", "" if (y, m) == (2025, 10) else f"{fred_cpi(y):.3f}"]
+        for y in range(1913, 2026) for m in range(1, 13)
+    ]  # fmt: skip
+    write_csv(raw / "fred_cpi/CPIAUCNS.csv", ["observation_date", "CPIAUCNS"], months, "utf-8")
 
 
 def write_csv(path: Path, columns, rows, encoding: str) -> None:
@@ -106,6 +159,7 @@ def make_raw(root: Path, goupil_rows=GOUPIL_ROWS, lee_rows=LEE_ROWS) -> Path:
     write_csv(raw / "lee2024_figshare/transactions.csv", LEE_COLUMNS, lee_rows, "cp1252")
     write_csv(raw / "getty_goupil/goupil.csv", GOUPIL_COLUMNS, goupil_rows, "utf-8-sig")
     write_csv(raw / "getty_knoedler/knoedler.csv", KNOEDLER_COLUMNS, KNOEDLER_ROWS, "utf-8-sig")
+    make_macro(raw)
     return raw
 
 
@@ -129,7 +183,7 @@ def one(con, sql, *params):
 
 def test_every_raw_row_becomes_one_event(db):
     counts = dict(db.execute("SELECT source_id, count(*) FROM event GROUP BY 1").fetchall())
-    assert counts == {"lee2024_figshare": 6, "getty_goupil": 4, "getty_knoedler": 3}
+    assert counts == {"lee2024_figshare": 6, "getty_goupil": 4, "getty_knoedler": 4}
 
 
 def test_windows_1252_text_is_decoded(db):
@@ -279,3 +333,86 @@ def test_unknown_html_code_stops_the_build(tmp_path):
             db_path=tmp_path / "fineart.duckdb",
             report_path=None,
         )
+
+
+def value(con, event_id, amount_type):
+    return one(
+        con,
+        "SELECT fx_method, amount_usd, amount_usd_2025, currency, currency_assumed, value_year "
+        "FROM amount_value WHERE event_id = ? AND amount_type = ?",
+        event_id,
+        amount_type,
+    )
+
+
+def test_cpi_is_bls_from_1913_and_linked_to_jst_before(db):
+    assert one(db, "SELECT cpi, series FROM us_cpi WHERE year = 1913") == (10.0, "bls")
+    # JST says 8.0 in 1913 and 8.0 in 1872, so 1872 is rescaled to meet BLS: 8.0 x 10/8.
+    assert one(db, "SELECT cpi, series FROM us_cpi WHERE year = 1872") == (10.0, "jst_linked")
+    # October 2025 was never published: the 2025 average uses 11 months.
+    assert one(db, "SELECT cpi, months FROM us_cpi WHERE year = 2025") == (234.0, 11)
+
+
+def test_lee_price_uses_the_datasets_own_dollars(db):
+    method, usd, usd_2025, *_ = value(db, "lee:1", "price")
+    assert (method, usd) == ("source", 100_000)
+    assert usd_2025 == pytest.approx(100_000 * fred_cpi(2025) / fred_cpi(2010))
+
+
+def test_estimates_use_the_rate_their_sale_used(db):
+    # Lot 4 sold for 10,000 EUR = 13,000 USD, so its sale used 1.3 dollars per euro.
+    assert value(db, "lee:4", "estimate_low")[:2] == ("sale_implied", pytest.approx(10_400))
+    # Lot 5: 100,000 yuan = 15,000 USD, a currency JST doesn't cover.
+    assert value(db, "lee:5", "estimate_high")[:2] == ("sale_implied", pytest.approx(16_500))
+
+
+def test_bought_in_lot_with_no_sold_neighbour_uses_jst(db):
+    # Lot 2 was bought in, alone in its sale: JST's pound (0.2 per dollar) gives 5 dollars.
+    assert value(db, "lee:2", "estimate_high")[:2] == ("jst_midyear", pytest.approx(350_000))
+
+
+def test_year_rate_is_the_midpoint_of_the_year_ends(db):
+    method, usd, usd_2025, *_ = value(db, "goupil:G-1", "price")
+    rate = (0.05 * FRA_1872_YEAR_END) ** 0.5  # new francs per dollar, mid-1872
+    assert method == "jst_midyear"
+    assert usd == pytest.approx(1000 * 0.01 / rate)  # 1,000 old francs = 10 new francs
+    assert usd_2025 == pytest.approx(usd * fred_cpi(2025) / 10.0)
+
+
+def test_old_and_new_francs(db):
+    # 1904: 3,000 old francs = 30 new francs = 600 dollars at 0.05 new francs per dollar.
+    assert value(db, "knoedler:K-1", "purchase_cost")[1] == pytest.approx(600)
+    # 1962: 50,000 new francs at 5 per dollar = 10,000 dollars, not 100.
+    assert value(db, "knoedler:K-4", "purchase_cost")[1] == pytest.approx(10_000)
+
+
+def test_purchase_cost_belongs_to_the_purchase_year(db):
+    assert value(db, "knoedler:K-1", "purchase_cost")[5] == 1904  # sold in 1905
+    assert value(db, "knoedler:K-1", "price")[:2] == ("usd", 5_000)
+
+
+def test_blank_goupil_currency_is_francs_and_pre_1870_stays_in_francs(db):
+    method, usd, usd_2025, currency, assumed, year = value(db, "goupil:G-3#1", "purchase_cost")
+    assert (currency, assumed, year) == ("FRF", True, 1865)
+    assert (method, usd, usd_2025) == ("before_1870", None, None)
+
+
+def test_unsupported_currency_default_stops_the_build(tmp_path):
+    """If Goupil's filled-in currencies were mostly dollars, 'blank means francs' must fail."""
+    changed = [list(row) for row in GOUPIL_ROWS]
+    for column in ("Price Currency 1", "Cost Currency"):
+        changed[0][GOUPIL_COLUMNS.index(column)] = "dollars"
+    with pytest.raises(BuildError, match="currency defaults"):
+        build(
+            raw_dir=make_raw(tmp_path, goupil_rows=changed),
+            work_dir=tmp_path / "work",
+            db_path=tmp_path / "fineart.duckdb",
+            report_path=None,
+        )
+
+
+def test_missing_macro_file_says_how_to_download_it(tmp_path):
+    raw = make_raw(tmp_path)
+    (raw / "fred_cpi/CPIAUCNS.csv").unlink()
+    with pytest.raises(BuildError, match="--stage phase2"):
+        build(raw_dir=raw, work_dir=tmp_path / "work", db_path=tmp_path / "db", report_path=None)

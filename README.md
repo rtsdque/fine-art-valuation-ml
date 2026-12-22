@@ -51,13 +51,15 @@ learning/        End-of-phase quizzes with graded feedback
 src/fineart/     The Python package
   ingest/        Source catalogue and checksum-verified downloader
   profiling/     Raw-data profiling (writes reports/)
-  db/            Database schema, mapping tables (seeds/), loaders (sql/) and build
+  db/            Database schema, mapping tables (seeds/), loaders (sql/), Phase 2
+                 derived tables (sql/derive/) and build
+notebooks/       Runnable walkthroughs of the database (open in VS Code or Jupyter)
 tests/           Tests that build a small sample database; no real data needed
 data/            Local data folders (contents not committed; see data/README.md)
 reports/         Generated reports (aggregates only)
 ```
 
-More folders (`notebooks/`, `app/`) arrive as each phase needs them.
+More folders (such as `app/` for the front end) arrive as each phase needs them.
 
 ## Quick start
 
@@ -67,12 +69,13 @@ Needs [uv](https://docs.astral.sh/uv/). It installs Python 3.13 and the dependen
 uv sync
 uv run python -m fineart.ingest.download --list
 uv run python -m fineart.ingest.download --stage phase1
+uv run python -m fineart.ingest.download --stage phase2
 uv run python -I -m fineart.profiling.profile_raw
 uv run python -I -m fineart.db.build
 uv run pytest
 ```
 
-The download is about 150 MB from figshare and the Getty, with licences listed in [DATA_SOURCES.md](DATA_SOURCES.md). The build writes `data/processed/fineart.duckdb` and a summary in [reports/db_build_summary.md](reports/db_build_summary.md).
+The downloads are about 150 MB from figshare and the Getty, plus 1.4 MB of macroeconomic data (JST and FRED), with licences listed in [DATA_SOURCES.md](DATA_SOURCES.md). The build writes `data/processed/fineart.duckdb` and a summary in [reports/db_build_summary.md](reports/db_build_summary.md).
 
 ## Data policy
 

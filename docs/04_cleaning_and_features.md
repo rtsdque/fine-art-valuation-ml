@@ -9,8 +9,9 @@ Phase 1 stored the data **as recorded**. Phase 2 adds **judgements** on top, suc
 | Step | What | Needs | Status |
 |---|---|---|---|
 | 2.1 | Auction houses: decode names, group renamed companies, mark the big three | Nothing new | ✅ Done |
-| 2.2 | Sizes, supports and attributions: dimensions in cm, canvas/panel/paper, "copy after" / "school of" | Nothing new | Next |
-| 2.3 | Money on one basis: hammer price, US dollars, constant 2025 dollars | Two small downloads (below) | Needs your approval |
+| 2.2 | Sizes, supports and attributions: dimensions in cm, canvas/panel/paper, "copy after" / "school of" | Nothing new | |
+| 2.3a | Money in US dollars and constant 2025 dollars | JST and FRED (approved and downloaded) | ✅ Done |
+| 2.3b | Fee basis: premium-inclusive prices back to hammer | Published fee schedules | Next |
 | 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | |
 | 2.5 | `artist_snapshot`: career features as of each sale date, never after | 2.3 | |
 | 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | |
@@ -27,28 +28,52 @@ Lee records 469 auction-house names. Two problems:
 
 `house_tier` marks the big three of contemporary art (Christie's, Sotheby's, Phillips). They hold 59% of Lee lots.
 
-## 2.3 Money: decisions and data
+## 2.3 Money
 
-Three conversions, in this order:
+Every price has to be on **one basis**, in **one currency** and at **one price level** before prices from 1872 Paris and 2012 New York can share a model. Three conversions, each kept in its own column so you can see every step:
 
-1. **Fee basis → hammer.** Estimates are set on the hammer price, and Model A will predict hammer prices. The buyer's premium is added back only for display. A finding that makes this much easier: **Lee prices include the premium only from 2006 onward** (another recording change, like the buy-ins). Before 2006, every price is already a hammer price. So the conversion needs only the 2006–2015 fee schedules:
+1. **Fee basis to hammer (2.3b, next).** Estimates are set on the hammer price, and Model A will predict hammer prices. The buyer's premium is added back only for display. A finding that makes this much easier: **Lee prices include the premium only from 2006 onward**, another recording change like the buy-ins. Before 2006, every price is already a hammer price, so the conversion needs only the 2006–2015 fee schedules:
    - The big three: their published schedules, one row per change, each with a source.
    - Other houses (11,391 lots): a documented typical rate, with a flag saying the hammer price is estimated rather than exact.
-2. **Currency → US dollars.**
-   - **Lee:** the dataset already gives every price in dollars. We use that, and test it against our own exchange rates.
-   - **Getty dealers:** use annual exchange rates from 1870. Before 1870, use the fixed gold and silver parities of the time (e.g. 5.18 francs to the dollar), written in a seed file with their source.
-   - **The franc redenomination:** in 1960, 100 old francs became 1 new franc. This matters for Knoedler's French purchases, which continue to 1969.
-3. **Inflation → constant 2025 dollars**, using the US consumer price index.
-   - **Before 1870:** 4,540 Goupil sales are left without a real price for now. They can still enter the Phase 3 index in francs, because the franc was tied to gold.
+2. **Currency to US dollars (2.3a ✅).**
+3. **Inflation to constant 2025 dollars (2.3a ✅).**
 
-### Downloads requested
+### 2.3a Currency and inflation ✅
 
-| File | Source | Size | Licence | Gives us |
-|---|---|---|---|---|
-| `JSTdatasetR6.xlsx` | [Jordà-Schularick-Taylor Macrohistory Database](https://www.macrohistory.net/database/), release 6 | 1.4 MB | CC BY-NC-SA 4.0 | Consumer prices, dollar exchange rates, and short- and long-term interest rates for 18 countries, 1870–2020 |
-| `CPIAUCNS.csv` | [FRED](https://fred.stlouisfed.org/series/CPIAUCNS) (US Bureau of Labor Statistics) | About 30 KB | Public domain | US consumer prices, monthly, 1913–2025, to extend the series past 2020 |
+The table `amount_value` gives every amount its US-dollar value and its value in 2025 dollars, and records *how* each one was converted:
 
-**On the JST licence:** "NC" means non-commercial use only, which fits a student project. As with all our data, the file is never committed. If the project ever became commercial, this one file would need replacing. The interest rates matter later: they are the macro inputs for Model B and the discount rates for the valuation engine. That's your original point 3, inflation and interest rates over very long periods.
+| Method | Used for | Rule |
+|---|---|---|
+| `source` | Every Lee price (92,797) | The dataset's own dollar conversion, at the sale's exchange rate |
+| `usd` | Dollar amounts | Already dollars |
+| `sale_implied` | Lee estimates in other currencies (109,043) | The rate the same sale's sold lots used. Every lot in a sale shares one rate: none of 7,161 sales has rates more than 2% apart. So a bought-in lot can borrow its sold neighbours' rate. |
+| `jst_midyear` | Dealer amounts in francs, pounds, marks… (81,173) | JST's rate for the year. JST gives **year-end** rates (checked against known 1990, 2000 and 2020 values), so a year's rate is the geometric mean of the year-ends either side. |
+
+Some amounts stay in their own currency. The method says why: `before_1870`, `no_date`, `no_rate` (a currency JST doesn't cover), `no_amount` (ledger text that isn't a plain number) or `unknown_currency`.
+
+**The rules, and the evidence for each** (all in `seeds/currency_units.csv` and `seeds/currency_default.csv`):
+
+- **Old and new francs.** JST counts in new francs (1960), so a franc before 1960 is 1/100 of a JST unit. The data shows the change: Knoedler's French purchases have a median of 1,000,000 francs in the 1950s and 10,500 in the 1960s.
+- **Marks.** JST counts in Reichsmark/Deutsche Mark units. The old mark, to the 1923 currency reform, is 10⁻¹² of one. A thaler is 3 marks.
+- **Goupil's "livres" are francs.** Works bought for 200, 400 and 700 livres resold for 450, 550 and 1,008 francs. If livres were pounds sterling, every trade would lose 90%.
+- **Blank currencies.** Goupil's clerks left the cost currency blank 79% of the time. Where they filled it in, it is francs 99% of the time, so a blank Goupil currency is taken as francs and flagged `currency_assumed`. The build re-checks that 99% (it must be at least 95%) every time it runs. Knoedler gets no such rule: only 48% of its filled-in purchase currencies are dollars.
+- **Purchase costs use the purchase year.** A Knoedler painting bought in 1904 and sold in 1905 is valued at 1904 rates and prices.
+- **Inflation.** The official BLS consumer price index from 1913, and JST's US index before that, rescaled to meet BLS in 1913. A 1900 dollar is about 38 dollars of 2025; a 2008 dollar is about 1.5.
+
+**The cross-check.** Lee's sales tell us which exchange rate each sale really used. Comparing those with JST's annual rates tests both the currency units and the mid-year rule:
+
+| Currency | Sales | Median gap | 10th–90th percentile |
+|---|---:|---:|---:|
+| EUR | 2,587 | 0.0% | −7.1% to 6.7% |
+| GBP | 1,436 | −0.1% | −5.7% to 5.4% |
+| FRF | 741 | −2.4% | −7.7% to 4.9% |
+| CHF | 349 | −1.4% | −7.2% to 5.9% |
+
+The medians sit near zero, so the units are right. The ±7% spread is movement within the year: an annual rate can't know whether a sale was in March or November. That's why a sale's own rate is preferred whenever we have one. The build fails if any currency with 50 or more sales drifts more than 5% from JST.
+
+**Example:** your Vermeer, *La Peseuse de perles*, sold by Knoedler for $145,000 in 1911, is **$4.93 million in 2025 dollars**.
+
+**Left for later:** 4,532 Goupil sales before 1870 (no JST rate or US index) keep their francs. They can still enter the Phase 3 index in francs, because the franc was tied to gold.
 
 ## 2.4 Repeat sales (planned)
 

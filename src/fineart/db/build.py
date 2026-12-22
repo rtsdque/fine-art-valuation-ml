@@ -8,7 +8,8 @@ What it does, in order:
 
 1. Converts each raw CSV to UTF-8 in data/interim/, counting records with
    Python's csv module as an independent cross-check.
-2. Loads the reference mappings (src/fineart/db/seeds/*.csv) and the raw files
+2. Loads the reference mappings (src/fineart/db/seeds/*.csv), the raw files and
+   the macroeconomic series (consumer prices, exchange rates, interest rates)
    into a fresh DuckDB database.
 3. Maps each source onto a shared staging layout (src/fineart/db/sql/1*-3*.sql).
 4. Stops with a clear message if any raw value has no mapping. Nothing is ever
@@ -33,6 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import duckdb
+import pandas as pd
 
 from fineart.ingest.sources import get_source
 from fineart.paths import DB, INTERIM, RAW, REPORTS
@@ -57,6 +59,14 @@ RAW_TABLES = (
     RawTable("raw_goupil", "getty_goupil", "goupil.csv", "utf-8-sig", "dealer"),
     RawTable("raw_knoedler", "getty_knoedler", "knoedler.csv", "utf-8-sig", "dealer"),
 )
+
+
+# Macroeconomic inputs (stage phase2 of the downloader).
+JST_FILE = ("jst_macrohistory", "JSTdatasetR6.xlsx")
+JST_COLUMNS = [
+    "iso", "year", "cpi", "xrusd", "stir", "ltrate", "eq_tr", "bond_tr", "housing_tr", "safe_tr",
+]  # fmt: skip
+FRED_CPI_FILE = ("fred_cpi", "CPIAUCNS.csv")
 
 
 class BuildError(RuntimeError):
@@ -136,6 +146,26 @@ def load_inputs(
                 raw.channel,
             ],
         )
+
+    load_macro(con, raw_dir)
+
+
+def load_macro(con: duckdb.DuckDBPyConnection, raw_dir: Path) -> None:
+    """Load the JST macro panel and the US CPI as temporary raw tables."""
+    jst, fred = raw_dir.joinpath(*JST_FILE), raw_dir.joinpath(*FRED_CPI_FILE)
+    for path in (jst, fred):
+        if not path.exists():
+            raise BuildError(
+                f"Missing {path}. Download it first:\n"
+                "  uv run python -m fineart.ingest.download --stage phase2"
+            )
+    panel = pd.read_excel(jst, usecols=JST_COLUMNS)  # noqa: F841 (read by DuckDB below)
+    con.execute("CREATE TEMP TABLE raw_jst AS SELECT * FROM panel")
+    con.execute(
+        "CREATE TEMP TABLE raw_fred_cpi AS "
+        "SELECT observation_date::DATE AS month, nullif(trim(CPIAUCNS), '')::DOUBLE AS cpi "
+        f"FROM read_csv({sql_path(fred)}, header = true, all_varchar = true)"
+    )
 
 
 UNMAPPED_CHECKS = {
@@ -218,6 +248,23 @@ DERIVED_CHECKS = {
         ANTI JOIN house h ON h.source_id = e.source_id AND h.venue_raw = e.venue
         WHERE e.channel = 'auction' AND e.venue IS NOT NULL
         GROUP BY ALL""",
+    "years 1870-2025 missing from the US consumer price index": """
+        SELECT y FROM range(1870, 2026) t(y) ANTI JOIN us_cpi ON us_cpi.year = t.y""",
+    "currency defaults the data does not support (under 95% of filled-in currencies)": """
+        SELECT d.source_id, d.currency, avg((m.currency = d.currency)::INTEGER) AS share
+        FROM ref_currency_default d
+        JOIN event e ON e.source_id = d.source_id
+        JOIN event_amount m USING (event_id)
+        WHERE m.currency IS NOT NULL AND NOT m.is_source_conversion
+        GROUP BY ALL HAVING avg((m.currency = d.currency)::INTEGER) < 0.95""",
+    "JST exchange rates more than 5% from the rates Lee's sales used (median, 50+ sales)": """
+        SELECT r.currency, count(*) AS sales,
+               median(r.usd_per_unit / f.usd_per_unit - 1) AS median_gap
+        FROM sale_fx r
+        JOIN sale s USING (sale_id)
+        JOIN fx_year f ON f.currency = r.currency AND f.year = year(s.sale_date)
+        GROUP BY 1
+        HAVING count(*) >= 50 AND abs(median(r.usd_per_unit / f.usd_per_unit - 1)) > 0.05""",
     "house_tier.csv groups that no house_group_map.csv entry or house name produces": """
         SELECT house_group FROM ref_house_tier
         WHERE house_group NOT IN (SELECT house_group FROM ref_house_group_map)
@@ -249,6 +296,12 @@ WARNING_CHECKS = {
     "sold events with no usable date": """
         SELECT source_id, count(*) FROM event
         WHERE outcome = 'sold' AND event_year IS NULL GROUP BY ALL ORDER BY ALL""",
+    "amounts that could not be put in US dollars (method, count)": """
+        SELECT source_id, amount_type, fx_method, count(*) FROM amount_value
+        WHERE fx_method IN ('unknown_currency', 'no_rate')
+        GROUP BY ALL ORDER BY ALL""",
+    "Lee sales whose lots imply exchange rates more than 2% apart": """
+        SELECT count(*) FROM sale_fx WHERE rate_spread > 0.02 HAVING count(*) > 0""",
     "house_group_map.csv entries that match no house in the data": """
         SELECT list(house_name ORDER BY house_name) FROM ref_house_group_map
         WHERE house_name NOT IN (SELECT house_name FROM house)
@@ -435,6 +488,42 @@ REPORT_SECTIONS = [
                count(DISTINCT house_name) AS decoded_names,
                count(DISTINCT house_group) AS house_groups
         FROM house""",
+    ),
+    (
+        "Money in US dollars",
+        "How each amount was converted (`sql/derive/20_money.sql`). `source` = the dataset's own "
+        "conversion; `sale_implied` = the rate the same sale's sold lots used; `jst_midyear` = "
+        "JST's exchange rate for the year. Other methods say why an amount stays in its own "
+        "currency.",
+        """
+        SELECT source_id, amount_type, fx_method, count(*) AS amounts,
+               count(*) FILTER (WHERE currency_assumed) AS currency_assumed,
+               count(amount_usd_2025) AS in_2025_dollars
+        FROM amount_value GROUP BY ALL ORDER BY ALL""",
+    ),
+    (
+        "Exchange rates: JST against the rates Lee's sales used",
+        "For each Lee sale, the dollar rate its sold lots imply, compared with JST's rate for "
+        "the year. A small median gap checks both the JST currency units and the mid-year rule.",
+        """
+        SELECT r.currency, count(*) AS sales,
+               median(r.usd_per_unit / f.usd_per_unit - 1) AS median_gap_share,
+               quantile_cont(r.usd_per_unit / f.usd_per_unit - 1, 0.1) AS p10_gap_share,
+               quantile_cont(r.usd_per_unit / f.usd_per_unit - 1, 0.9) AS p90_gap_share
+        FROM sale_fx r
+        JOIN sale s USING (sale_id)
+        JOIN fx_year f ON f.currency = r.currency AND f.year = year(s.sale_date)
+        GROUP BY 1 HAVING count(*) >= 20 ORDER BY sales DESC""",
+    ),
+    (
+        "US consumer prices",
+        "`factor_to_2025` turns a dollar of that year into 2025 dollars.",
+        """
+        SELECT c.year, c.series, c.months, c.cpi, ref.cpi / c.cpi AS factor_to_2025
+        FROM us_cpi c CROSS JOIN (SELECT cpi FROM us_cpi WHERE year = 2025) ref
+        WHERE c.year IN (1870, 1880, 1900, 1913, 1920, 1929, 1933, 1950, 1970, 1980, 1990,
+                         2000, 2008, 2015, 2025)
+        ORDER BY c.year""",
     ),
     (
         "Dates",

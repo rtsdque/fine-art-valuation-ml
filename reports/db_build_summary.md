@@ -11,6 +11,7 @@ Passed: every raw value mapped; for each source, CSV records = rows loaded = eve
 - amounts that are not a plain number (kept as text in amount_raw): [('getty_goupil', 'purchase_cost', 586)]
 - amounts with an unknown currency: [('getty_goupil', 'price', 24), ('getty_goupil', 'purchase_cost', 33353), ('getty_knoedler', 'price', 14), ('getty_knoedler', 'purchase_cost', 77)]
 - sold events with no usable date: [('getty_goupil', 1522), ('getty_knoedler', 433)]
+- amounts that could not be put in US dollars (method, count): [('getty_goupil', 'price', 'unknown_currency', 1), ('getty_goupil', 'purchase_cost', 'unknown_currency', 1), ('getty_knoedler', 'price', 'unknown_currency', 14), ('getty_knoedler', 'purchase_cost', 'unknown_currency', 77), ('lee2024_figshare', 'estimate_high', 'no_rate', 83), ('lee2024_figshare', 'estimate_low', 'no_rate', 86)]
 
 ## Tables
 
@@ -186,6 +187,85 @@ Raw names are decoded (`&amp;` becomes `&`) and grouped by company (`seeds/house
 | raw_names | names_decoded | events_decoded | decoded_names | house_groups |
 |---|---|---|---|---|
 | 469 | 110 | 5,926 | 469 | 445 |
+
+## Money in US dollars
+
+How each amount was converted (`sql/derive/20_money.sql`). `source` = the dataset's own conversion; `sale_implied` = the rate the same sale's sold lots used; `jst_midyear` = JST's exchange rate for the year. Other methods say why an amount stays in its own currency.
+
+| source_id | amount_type | fx_method | amounts | currency_assumed | in_2025_dollars |
+|---|---|---|---|---|---|
+| getty_goupil | price | before_1870 | 4,532 | 8 | 0 |
+| getty_goupil | price | jst_midyear | 25,730 | 12 | 25,730 |
+| getty_goupil | price | no_date | 1,722 | 3 | 0 |
+| getty_goupil | price | unknown_currency | 1 | 0 | 0 |
+| getty_goupil | price | usd | 125 | 0 | 49 |
+| getty_goupil | purchase_cost | before_1870 | 6,924 | 1,766 | 0 |
+| getty_goupil | purchase_cost | jst_midyear | 34,478 | 31,210 | 34,478 |
+| getty_goupil | purchase_cost | no_amount | 586 | 258 | 0 |
+| getty_goupil | purchase_cost | no_date | 474 | 118 | 0 |
+| getty_goupil | purchase_cost | unknown_currency | 1 | 0 | 0 |
+| getty_goupil | purchase_cost | usd | 4 | 0 | 3 |
+| getty_knoedler | price | jst_midyear | 2,906 | 0 | 2,906 |
+| getty_knoedler | price | no_date | 116 | 0 | 0 |
+| getty_knoedler | price | unknown_currency | 14 | 0 | 0 |
+| getty_knoedler | price | usd | 22,638 | 0 | 22,540 |
+| getty_knoedler | purchase_cost | jst_midyear | 18,059 | 0 | 18,059 |
+| getty_knoedler | purchase_cost | no_date | 215 | 0 | 0 |
+| getty_knoedler | purchase_cost | unknown_currency | 77 | 0 | 0 |
+| getty_knoedler | purchase_cost | usd | 16,730 | 0 | 15,483 |
+| lee2024_figshare | estimate_high | jst_midyear | 909 | 0 | 909 |
+| lee2024_figshare | estimate_high | no_rate | 83 | 0 | 0 |
+| lee2024_figshare | estimate_high | sale_implied | 51,513 | 0 | 51,513 |
+| lee2024_figshare | estimate_high | usd | 39,972 | 0 | 39,972 |
+| lee2024_figshare | estimate_low | jst_midyear | 1,132 | 0 | 1,132 |
+| lee2024_figshare | estimate_low | no_rate | 86 | 0 | 0 |
+| lee2024_figshare | estimate_low | sale_implied | 57,530 | 0 | 57,530 |
+| lee2024_figshare | estimate_low | usd | 40,092 | 0 | 40,092 |
+| lee2024_figshare | price | source | 92,797 | 0 | 92,797 |
+
+## Exchange rates: JST against the rates Lee's sales used
+
+For each Lee sale, the dollar rate its sold lots imply, compared with JST's rate for the year. A small median gap checks both the JST currency units and the mid-year rule.
+
+| currency | sales | median_gap_share | p10_gap_share | p90_gap_share |
+|---|---|---|---|---|
+| EUR | 2,587 | -0.0% | -7.1% | 6.7% |
+| GBP | 1,436 | -0.1% | -5.7% | 5.4% |
+| FRF | 741 | -2.4% | -7.7% | 4.9% |
+| DEM | 362 | -2.4% | -8.5% | 5.1% |
+| CHF | 349 | -1.4% | -7.2% | 5.9% |
+| ITL | 303 | -1.1% | -10.2% | 6.9% |
+| DKK | 179 | -1.2% | -8.5% | 5.8% |
+| SEK | 172 | -0.5% | -7.4% | 7.1% |
+| AUD | 93 | 0.8% | -6.7% | 9.4% |
+| BEF | 90 | -2.7% | -9.4% | 5.6% |
+| ESP | 86 | -2.3% | -6.6% | 3.0% |
+| CAD | 80 | 0.6% | -2.0% | 4.5% |
+| NLG | 69 | -3.5% | -9.3% | 4.5% |
+| NOK | 41 | -1.6% | -7.0% | 7.7% |
+| JPY | 27 | 0.7% | -3.6% | 5.3% |
+
+## US consumer prices
+
+`factor_to_2025` turns a dollar of that year into 2025 dollars.
+
+| year | series | months | cpi | factor_to_2025 |
+|---|---|---|---|---|
+| 1870 | jst_linked |  | 13.0 | 24.7 |
+| 1880 | jst_linked |  | 10.2 | 31.5 |
+| 1900 | jst_linked |  | 8.4 | 38.4 |
+| 1913 | bls | 12 | 9.9 | 32.6 |
+| 1920 | bls | 12 | 20.0 | 16.1 |
+| 1929 | bls | 12 | 17.2 | 18.8 |
+| 1933 | bls | 12 | 12.9 | 24.9 |
+| 1950 | bls | 12 | 24.1 | 13.4 |
+| 1970 | bls | 12 | 38.8 | 8.3 |
+| 1980 | bls | 12 | 82.4 | 3.9 |
+| 1990 | bls | 12 | 130.7 | 2.5 |
+| 2000 | bls | 12 | 172.2 | 1.9 |
+| 2008 | bls | 12 | 215.3 | 1.5 |
+| 2015 | bls | 12 | 237.0 | 1.4 |
+| 2025 | bls | 11 | 321.9 | 1.0 |
 
 ## Dates
 

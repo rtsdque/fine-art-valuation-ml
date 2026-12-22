@@ -11,6 +11,7 @@ To rebuild everything, run:
 
 ```
 uv run python -m fineart.ingest.download --stage phase1
+uv run python -m fineart.ingest.download --stage phase2
 uv run python -I -m fineart.db.build
 ```
 
