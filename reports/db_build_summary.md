@@ -4,7 +4,7 @@
 
 ## Checks
 
-Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers; every attribution qualifier matches exactly one rule; dealer landscapes come out wider than tall and portraits taller than wide; the same artists' paintings are the same size in both dealer books; no object is offered twice in one sale; the repeat-sale matching agrees with the lots' own provenance at least 90% of the time; artist track records match a direct recount of what was known 30 days before the sale; nine well-known works are in the right category, and photograph and print sales hold at least 80% of them.
+Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers; every attribution qualifier matches exactly one rule; dealer landscapes come out wider than tall and portraits taller than wide; the same artists' paintings are the same size in both dealer books; no object is offered twice in one sale; the repeat-sale matching agrees with the lots' own provenance at least 90% of the time; artist track records match a direct recount of what was known 30 days before the sale; nine well-known works are in the right category, and photograph and print sales hold at least 80% of them; the model tables hold only the columns listed in `seeds/model_column.csv`, their splits don't overlap in time, and no feature gives the answer away (by explaining over 98% of the price, by being blank mostly for one outcome, or through a category that always sells).
 
 **Warnings** (expected; handled in Phase 2):
 
@@ -89,14 +89,48 @@ Events by scope (`src/fineart/db/seeds/category_scope.csv`). Core = paintings; f
 
 ## Training sets this gives us
 
-Core paintings only. Model B uses Lee lots from 2008 onward (see the data profile, section 3.2).
+The tables the models train on (`sql/derive/95_model.sql`; columns in `seeds/model_column.csv`). The split is by date. The test years are for the end.
 
-| set | events | unsold_share |
-|---|---|---|
-| Model A (fair value): sold Lee paintings with a price | 28,607 |  |
-| Model B (sold/unsold): Lee paintings, 2008 onward | 17,369 | 27.7% |
-| Model C (long-run index): dealer sales of paintings with a price and a year | 53,488 |  |
-| Dealer round trips: paintings with purchase cost and sale price | 51,657 |  |
+| set | split | events | first_sale | last_sale | unsold_share |
+|---|---|---|---|---|---|
+| Model A: fair value | train | 24,376 | 1960-07-06 | 2012-12-20 |  |
+| Model A: fair value | validation | 1,965 | 2013-01-08 | 2013-12-19 |  |
+| Model A: fair value | test | 2,243 | 2014-01-04 | 2015-03-31 |  |
+| Model B: sold or unsold | train | 10,684 | 2008-01-15 | 2012-12-20 | 29.0% |
+| Model B: sold or unsold | validation | 2,704 | 2013-01-08 | 2013-12-21 | 28.6% |
+| Model B: sold or unsold | test | 2,893 | 2014-01-04 | 2015-04-21 | 27.6% |
+| Model C: index, auction sales | all | 28,584 | 1960-01-01 | 2015-12-31 |  |
+| Model C: index, dealer sales | all | 48,232 | 1870-01-01 | 1985-12-31 |  |
+| Model C: painting resales | all | 2,012 | 1971-05-27 | 2015-03-26 |  |
+
+## Which sales' results can be trusted
+
+Lee sales by whether failures were recorded, results were complete and prices are in the right units (`sale_record`). `unsold_share` counts every kind of work.
+
+| sales_group | sales | lots | unsold_share | sales_with_unusable_prices |
+|---|---|---|---|---|
+| 1. before 2008: failures hardly recorded | 5,695 | 46,444 | 1.8% | 0 |
+| 2. from 2008: no failures recorded | 120 | 2,259 | 0.5% | 0 |
+| 3. from 2008: results missing | 20 | 408 | 100.0% | 0 |
+| 4. from 2008: usable | 4,365 | 65,172 | 31.1% | 7 |
+
+## Yardsticks for Model A
+
+Two guesses that need no model, scored on the validation year (2013) only. A typical miss of 1.30 means half the guesses are within a factor of 1.30 of the hammer price.
+
+| guess | paintings | typical_miss_ratio | within_a_factor_of_2_share |
+|---|---|---|---|
+| the artist's five-year median | 1,900 | 1.92 | 52.4% |
+| the middle of the house's estimate | 1,900 | 1.31 | 87.0% |
+
+## Dealer round trips
+
+Paintings with both a purchase cost and a sale price.
+
+| source_id | paintings |
+|---|---|
+| getty_goupil | 30,457 |
+| getty_knoedler | 21,200 |
 
 ## Money
 
@@ -275,11 +309,13 @@ Lee prices from late 2006 include the buyer's premium; `sql/derive/30_hammer.sql
 
 | price_basis | hammer_method | lots | round_share | median_premium_share |
 |---|---|---|---|---|
-| hammer | recorded | 51,437 | 93.5% | 0.0% |
+| hammer | recorded | 51,378 | 93.5% | 0.0% |
+| hammer | unusable | 59 |  |  |
 | premium | schedule | 29,559 | 95.6% | 25.0% |
-| premium | default_rate | 6,338 | 23.8% | 25.0% |
-| premium | house_rate | 5,074 | 69.0% | 25.0% |
+| premium | default_rate | 6,332 | 23.8% | 25.0% |
+| premium | house_rate | 5,067 | 69.1% | 25.0% |
 | premium | no_premium | 389 | 95.4% | 0.0% |
+| premium | unusable | 13 |  |  |
 
 ## Premium schedules against the data
 
@@ -404,7 +440,7 @@ Links by their strongest evidence (`artwork_link`), and the holding periods with
 
 | object_category | link_rule | linked_lots | priced_pairs | median_years_held | median_real_annual_rate |
 |---|---|---|---|---|---|
-| painting | title | 1,478 | 811 | 6.0 | 4.1% |
+| painting | title | 1,478 | 808 | 6.0 | 4.1% |
 | painting | citation | 1,094 | 828 | 6.5 | 5.5% |
 | painting | weak_title | 336 | 204 | 4.0 | 4.1% |
 | painting | similar_title | 196 | 117 | 6.9 | 3.0% |
@@ -412,10 +448,10 @@ Links by their strongest evidence (`artwork_link`), and the holding periods with
 | photograph | citation | 475 | 318 | 5.5 | -1.7% |
 | print | citation | 39 | 33 | 5.4 | 2.4% |
 | sculpture | citation | 351 | 257 | 5.5 | 2.3% |
-| work_on_paper | title | 902 | 389 | 5.4 | 1.4% |
+| work_on_paper | title | 902 | 388 | 5.4 | 1.4% |
 | work_on_paper | weak_title | 339 | 174 | 4.6 | 2.6% |
 | work_on_paper | citation | 336 | 239 | 6.7 | 2.3% |
-| work_on_paper | similar_title | 166 | 111 | 5.5 | 2.0% |
+| work_on_paper | similar_title | 166 | 110 | 5.5 | 2.2% |
 
 ## Repeat sales: a test on prices
 
@@ -424,8 +460,8 @@ Prices are never used to make a match, so they can test one. Spread of the log p
 | pairs | n | spread_ratio |
 |---|---|---|
 | 1. repeats named in provenance | 366 | 0.60 |
-| 2. repeats found by matching | 611 | 0.65 |
-| 3. different works, same artist, size and year | 9,635 | 0.79 |
+| 2. repeats found by matching | 609 | 0.65 |
+| 3. different works, same artist, size and year | 9,629 | 0.79 |
 
 ## Artist track records
 
@@ -439,15 +475,15 @@ Prices are never used to make a match, so they can test one. Spread of the log p
 
 ## Artist track records: does a history of failing predict failing?
 
-Paintings offered from 2010, by the share of the artist's paintings that failed to sell in the years before (artists with 10 or more offered; Lee records failures properly from 2008).
+Paintings offered from 2010, by the share of the artist's paintings that failed to sell in the years before (artists with 10 or more offered, in sales whose results are usable).
 
 | failed_before | paintings | failed_this_time_share |
 |---|---|---|
-| 1. under 10% | 743 | 17.2% |
-| 2. 10-20% | 2,673 | 16.6% |
-| 3. 20-30% | 3,556 | 27.4% |
-| 4. 30-40% | 2,545 | 32.1% |
-| 5. 40% or more | 1,815 | 39.2% |
+| 1. under 10% | 616 | 16.9% |
+| 2. 10-20% | 2,405 | 15.8% |
+| 3. 20-30% | 3,192 | 26.9% |
+| 4. 30-40% | 2,526 | 30.2% |
+| 5. 40% or more | 2,241 | 39.2% |
 
 ## Supports
 

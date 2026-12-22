@@ -16,9 +16,10 @@ What it does, in order:
    dropped or guessed silently.
 5. Assembles the core tables (sql/90_assemble.sql) and runs integrity checks.
 6. Derives the Phase 2 tables (sql/derive/*.sql), such as cleaned auction-house
-   names, dollar values, hammer prices, repeat sales and artist track records, and
-   checks them. The core tables keep the facts as recorded; derived tables hold the
-   judgements, each with its rule in a seed file or SQL comment.
+   names, dollar values, hammer prices, repeat sales, artist track records and the
+   tables the models train on, and checks them. The core tables keep the facts as
+   recorded; derived tables hold the judgements, each with its rule in a seed file
+   or SQL comment.
 7. Writes reports/db_build_summary.md (aggregates only, safe to commit).
 
 The database is built in a temporary file and only replaces
@@ -30,6 +31,7 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import itertools
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -359,8 +361,10 @@ DERIVED_CHECKS = {
     "the sale": """
         WITH lee AS (
             SELECT event_id, source_row, artist_id, object_category, event_date, outcome,
+                   outcomes_usable,
                    CASE WHEN outcome = 'sold' THEN hammer_price_usd_2025 END AS hammer
-            FROM v_event_value WHERE source_id = 'lee2024_figshare'
+            FROM v_event_value JOIN sale_record USING (sale_id)
+            WHERE source_id = 'lee2024_figshare'
         ),
         recount AS (
             SELECT x.event_id, count(e.event_id) AS prior_lots,
@@ -370,7 +374,7 @@ DERIVED_CHECKS = {
                        AND e.event_date >= x.event_date - INTERVAL 5 YEARS) AS median_hammer_5y,
                    count(*) FILTER (WHERE e.object_category = x.object_category
                        AND e.event_date >= x.event_date - INTERVAL 5 YEARS
-                       AND year(e.event_date) >= 2008 AND e.outcome = 'bought_in') AS bought_in
+                       AND e.outcomes_usable AND e.outcome = 'bought_in') AS bought_in
             FROM lee x
             LEFT JOIN lee e ON e.artist_id = x.artist_id
                            AND date_diff('day', e.event_date, x.event_date) >= 30
@@ -403,6 +407,97 @@ def check_derived(con: duckdb.DuckDBPyConnection) -> None:
             problems.append(f"  {label}:\n{listed}")
     if problems:
         raise BuildError("Derived-table checks failed:\n" + "\n".join(problems))
+
+
+MODEL_TABLES = {"model_a": "model_a_fair_value", "model_b": "model_b_sell_through"}
+# A category this large that nearly always sells says how the data was recorded, not how the
+# market works. (Farsetti Arte "sold" 99% of its lots because its failures weren't recorded.)
+ONE_SIDED_LOTS, ONE_SIDED_SHARE = 100, 0.97
+# The largest gap allowed between how often a feature is blank for sold and unsold lots.
+BLANK_GAP, BLANK_LOTS = 0.05, 1000
+# No honest feature explains nearly all of the price.
+GIVEAWAY_R2 = 0.98
+
+
+def model_columns(con: duckdb.DuckDBPyConnection, model: str, role: str) -> list[str]:
+    """Columns of one model's table with a given role, from seeds/model_column.csv."""
+    return [
+        row[0]
+        for row in con.execute(
+            f"SELECT column_name FROM ref_model_column WHERE {model} = 'yes' AND role = ?", [role]
+        ).fetchall()
+    ]
+
+
+def check_models(con: duckdb.DuckDBPyConnection) -> None:
+    """Look for ways the model tables could give the answer away."""
+    problems = []
+    for model, table in MODEL_TABLES.items():
+        actual = {row[0] for row in con.execute(f"DESCRIBE {table}").fetchall()}
+        listed = {
+            row[0]
+            for row in con.execute(
+                f"SELECT column_name FROM ref_model_column WHERE {model} = 'yes'"
+            ).fetchall()
+        }
+        if actual != listed:
+            problems.append(
+                f"{table} and seeds/model_column.csv differ: only in the table "
+                f"{sorted(actual - listed)}, only in the list {sorted(listed - actual)}"
+            )
+            continue
+        spans = {
+            row[0]: row[1:]
+            for row in con.execute(
+                f"SELECT split, min(event_date), max(event_date) FROM {table} GROUP BY 1"
+            ).fetchall()
+        }
+        in_order = [name for name in ("train", "validation", "test") if name in spans]
+        problems += [
+            f"{table}: {early} runs to {spans[early][1]}, past the start of {late}"
+            for early, late in itertools.pairwise(in_order)
+            if spans[early][1] >= spans[late][0]
+        ]
+    if problems:
+        raise BuildError("Model-table checks failed:\n  " + "\n  ".join(problems))
+
+    kinds = dict(
+        con.execute("SELECT column_name, column_type FROM (DESCRIBE model_b_sell_through)")
+        .fetchall()
+    )  # fmt: skip
+    numeric = ("DOUBLE", "INTEGER", "BIGINT")
+    for name in model_columns(con, "model_a", "feature"):
+        if kinds[name] in numeric:
+            r2 = con.execute(
+                f"SELECT greatest(corr({name}, log_hammer) ** 2, corr(CASE WHEN {name} > 0 "
+                f"THEN ln({name}) END, log_hammer) ** 2) FROM model_a_fair_value"
+                f" HAVING count({name}) >= {BLANK_LOTS}"
+            ).fetchone()
+            if r2 and r2[0] is not None and r2[0] > GIVEAWAY_R2:
+                problems.append(f"Model A: {name} alone explains {r2[0]:.1%} of the log price")
+    for name in model_columns(con, "model_b", "feature"):
+        gap = con.execute(
+            f"SELECT avg(({name} IS NULL)::INTEGER) FILTER (WHERE sold)"
+            f" - avg(({name} IS NULL)::INTEGER) FILTER (WHERE NOT sold) FROM model_b_sell_through"
+            f" HAVING least(count(*) FILTER (WHERE sold), count(*) FILTER (WHERE NOT sold))"
+            f" >= {BLANK_LOTS}"
+        ).fetchone()
+        if gap and abs(gap[0]) > BLANK_GAP:
+            problems.append(f"Model B: {name} is blank {gap[0]:+.1%} more often for sold lots")
+        if kinds[name] in ("VARCHAR", "BOOLEAN"):
+            problems += [
+                f"Model B: {name} = {value}: {share:.1%} of {lots:,} lots sold"
+                for value, lots, share in con.execute(
+                    f"SELECT {name}, count(*), avg(sold::INTEGER) FROM model_b_sell_through"
+                    f" GROUP BY 1 HAVING count(*) >= {ONE_SIDED_LOTS}"
+                    f" AND avg(sold::INTEGER) NOT BETWEEN {1 - ONE_SIDED_SHARE}"
+                    f" AND {ONE_SIDED_SHARE}"
+                ).fetchall()
+            ]
+    if problems:
+        raise BuildError(
+            "Model features that may give the answer away:\n  " + "\n  ".join(problems)
+        )
 
 
 WARNING_CHECKS = {
@@ -522,31 +617,69 @@ REPORT_SECTIONS = [
     ),
     (
         "Training sets this gives us",
-        "Core paintings only. Model B uses Lee lots from 2008 onward (see the data profile, "
-        "section 3.2).",
+        "The tables the models train on (`sql/derive/95_model.sql`; columns in "
+        "`seeds/model_column.csv`). The split is by date. The test years are for the end.",
         """
-        SELECT 'Model A (fair value): sold Lee paintings with a price' AS "set",
-               count(*) AS events, NULL::DOUBLE AS unsold_share
-        FROM v_event_money
-        WHERE source_id = 'lee2024_figshare' AND scope = 'core'
-          AND outcome = 'sold' AND price IS NOT NULL
+        SELECT 'Model A: fair value' AS "set", split, count(*) AS events,
+               min(event_date) AS first_sale, max(event_date) AS last_sale,
+               NULL::DOUBLE AS unsold_share
+        FROM model_a_fair_value GROUP BY split
         UNION ALL
-        SELECT 'Model B (sold/unsold): Lee paintings, 2008 onward',
-               count(*), avg((outcome = 'bought_in')::INTEGER)
-        FROM v_event
-        WHERE source_id = 'lee2024_figshare' AND scope = 'core' AND event_year >= 2008
+        SELECT 'Model B: sold or unsold', split, count(*), min(event_date), max(event_date),
+               avg((NOT sold)::INTEGER)
+        FROM model_b_sell_through GROUP BY split
         UNION ALL
-        SELECT 'Model C (long-run index): dealer sales of paintings with a price and a year',
-               count(*), NULL
+        SELECT 'Model C: index, ' || channel || ' sales', 'all', count(*),
+               make_date(min(event_year), 1, 1), make_date(max(event_year), 12, 31), NULL
+        FROM model_c_index GROUP BY channel
+        UNION ALL
+        SELECT 'Model C: painting resales', 'all', count(*), min(r.first_date),
+               max(r.second_date), NULL
+        FROM repeat_sale r JOIN v_event e ON e.event_id = r.second_event_id
+        WHERE e.object_category = 'painting'
+        ORDER BY 1, 4""",
+    ),
+    (
+        "Which sales' results can be trusted",
+        "Lee sales by whether failures were recorded, results were complete and prices are in "
+        "the right units (`sale_record`). `unsold_share` counts every kind of work.",
+        """
+        SELECT CASE WHEN sale_year < 2008 THEN '1. before 2008: failures hardly recorded'
+                    WHEN NOT failures_recorded THEN '2. from 2008: no failures recorded'
+                    WHEN NOT results_complete THEN '3. from 2008: results missing'
+                    ELSE '4. from 2008: usable' END AS sales_group,
+               count(*) AS sales, sum(lots)::BIGINT AS lots,
+               sum(failed_lots) / sum(lots) AS unsold_share,
+               count(*) FILTER (WHERE NOT prices_usable) AS sales_with_unusable_prices
+        FROM sale_record GROUP BY ALL ORDER BY 1""",
+    ),
+    (
+        "Yardsticks for Model A",
+        "Two guesses that need no model, scored on the validation year (2013) only. A typical "
+        "miss of 1.30 means half the guesses are within a factor of 1.30 of the hammer price.",
+        """
+        WITH guess AS (
+            SELECT log_hammer, unnest([
+                {'name': 'the artist''s five-year median', 'log': ln(median_hammer_5y)},
+                {'name': 'the middle of the house''s estimate', 'log': ln(estimate_mid_usd_2025)}
+            ]) AS g
+            FROM model_a_fair_value
+            WHERE split = 'validation' AND median_hammer_5y > 0 AND estimate_mid_usd_2025 > 0
+        )
+        SELECT g.name AS guess, count(*) AS paintings,
+               exp(median(abs(log_hammer - g.log))) AS typical_miss_ratio,
+               avg((abs(log_hammer - g.log) < ln(2))::INTEGER) AS within_a_factor_of_2_share
+        FROM guess GROUP BY 1 ORDER BY 3 DESC""",
+    ),
+    (
+        "Dealer round trips",
+        "Paintings with both a purchase cost and a sale price.",
+        """
+        SELECT source_id, count(*) AS paintings
         FROM v_event_money
         WHERE channel = 'dealer' AND scope = 'core' AND outcome = 'sold'
-          AND price IS NOT NULL AND event_year IS NOT NULL
-        UNION ALL
-        SELECT 'Dealer round trips: paintings with purchase cost and sale price',
-               count(*), NULL
-        FROM v_event_money
-        WHERE channel = 'dealer' AND scope = 'core' AND outcome = 'sold'
-          AND price IS NOT NULL AND purchase_cost IS NOT NULL""",
+          AND price IS NOT NULL AND purchase_cost IS NOT NULL
+        GROUP BY 1 ORDER BY 1""",
     ),
     (
         "Money",
@@ -870,8 +1003,8 @@ REPORT_SECTIONS = [
     (
         "Artist track records: does a history of failing predict failing?",
         "Paintings offered from 2010, by the share of the artist's paintings that failed to sell "
-        "in the years before (artists with 10 or more offered; Lee records failures properly "
-        "from 2008).",
+        "in the years before (artists with 10 or more offered, in sales whose results are "
+        "usable).",
         """
         SELECT CASE WHEN s.bought_in_share_5y < 0.1 THEN '1. under 10%'
                     WHEN s.bought_in_share_5y < 0.2 THEN '2. 10-20%'
@@ -880,8 +1013,9 @@ REPORT_SECTIONS = [
                     ELSE '5. 40% or more' END AS failed_before,
                count(*) AS paintings,
                avg((e.outcome = 'bought_in')::INTEGER) AS failed_this_time_share
-        FROM artist_snapshot s JOIN event e USING (event_id)
+        FROM artist_snapshot s JOIN event e USING (event_id) JOIN sale_record q USING (sale_id)
         WHERE s.object_category = 'painting' AND s.offered_5y >= 10 AND e.event_year >= 2010
+          AND q.outcomes_usable
         GROUP BY ALL ORDER BY 1""",
     ),
     (
@@ -947,7 +1081,10 @@ def write_report(con: duckdb.DuckDBPyConnection, result: BuildResult, path: Path
         "matching agrees with the lots' own provenance at least 90% of the time; artist track "
         "records match a direct recount of what was known 30 days before the sale; nine well-known "
         "works are in the right category, and photograph and print sales hold at least 80% of "
-        "them.",
+        "them; the model tables hold only the columns listed in `seeds/model_column.csv`, their "
+        "splits don't overlap in time, and no feature gives the answer away (by explaining over "
+        "98% of the price, by being blank mostly for one outcome, or through a category that "
+        "always sells).",
         "",
     ]
     if result.warnings:
@@ -989,6 +1126,7 @@ def build(
         for step in sorted(DERIVE_DIR.glob("*.sql")):
             run_sql_file(con, step)
         check_derived(con)
+        check_models(con)
         collect_warnings(con, result)
         if report_path is not None:
             write_report(con, result, report_path)

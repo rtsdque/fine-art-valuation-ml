@@ -70,7 +70,7 @@ But look at *when* they appear:
 
 The market didn't go from selling everything to failing to sell 30% overnight. What changed in 2007 was **the data source's recording policy**: it started logging bought-in lots.
 
-**Why this is a trap.** Train a sold/unsold classifier on every year and it will learn "sale year before 2007 → sold" and score brilliantly on paper. It has learned the database's history, not the market's. This is a cousin of leakage: a feature that predicts the label because of *how the data was collected*. The fix is simple. **Model B trains on 2008–2015 only**: 67,839 lots, including 13,946 paintings, 27.9% of them unsold.
+**Why this is a trap.** Train a sold/unsold classifier on every year and it will learn "sale year before 2007 → sold" and score brilliantly on paper. It has learned the database's history, not the market's. This is a cousin of leakage: a feature that predicts the label because of *how the data was collected*. The fix is simple. **Model B trains on 2008–2015 only.** *Updated in Phase 2:* some sales from 2008 have the same problem, such as all of Christie's in 2008. Without them, Model B has 16,281 paintings, 28.7% of them unsold; see [2.6](04_cleaning_and_features.md#26-model-ready-tables-).
 
 *Status: highly likely, not yet confirmed. We've asked the dataset's corresponding author to confirm (Section 6).*
 

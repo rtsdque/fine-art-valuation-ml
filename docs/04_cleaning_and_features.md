@@ -14,8 +14,8 @@ Phase 1 stored the data **as recorded**. Phase 2 adds **judgements** on top, suc
 | 2.3b | Fee basis: premium-inclusive prices back to hammer | Published fee schedules | ✅ Done |
 | 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | ✅ Done |
 | 2.5 | `artist_snapshot`: each artist's track record as of each sale, never after | 2.3 | ✅ Done |
-| 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | Next |
-| 2.7 | Phase 2 quiz | | |
+| 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | ✅ Done |
+| 2.7 | Phase 2 quiz | | Next |
 
 ## 2.1 Auction houses ✅
 
@@ -195,7 +195,7 @@ The table `hammer_price` puts every Lee price on the hammer basis and records wh
 
 The same painting sold twice is the purest price signal there is, because the object is held constant. It's the art market's version of a matched-pair trade: whatever changed, it wasn't the painting. Lee has no artwork ID, so the pairs have to be found.
 
-**Result: 2,015 holding periods for 1,876 paintings**, each with a hammer price at both ends, plus 922 for works on paper. 18% of Lee's painting lots belong to a painting offered more than once. They're built by `sql/derive/50_repeat.sql` into `artwork_link` (which object each lot is) and `repeat_sale` (one row per holding period). `v_event_value` gains `object_id`.
+**Result: 2,012 holding periods for 1,873 paintings**, each with a hammer price at both ends, plus 920 for works on paper. 18% of Lee's painting lots belong to a painting offered more than once. They're built by `sql/derive/50_repeat.sql` into `artwork_link` (which object each lot is) and `repeat_sale` (one row per holding period). `v_event_value` gains `object_id`.
 
 ### Two kinds of evidence
 
@@ -274,7 +274,7 @@ The best single clue to a painting's price is what the artist's other paintings 
 
 - **The clock stops 30 days early, not the day before.** The big houses hold their sales in the same week, after the catalogues are printed. For a third of paintings, the artist's last one sold within 7 days, too late to use in a valuation. Waiting costs almost nothing: in a quick test on 7,498 paintings sold from 2011, price variation explained was 0.707 with a one-day gap and 0.706 with 30 days.
 - **Like is compared with like.** A painting's history is the artist's other paintings. In the same test, size plus the artist's median explained 0.62 of price variation using paintings only, and 0.41 when prints and photographs were mixed in.
-- **Failures count only from 2008**, when Lee starts recording them properly. Counting earlier years would make every artist look as if they never failed.
+- **Failures count only where they were recorded**: from 2008, and not in sales with missing results (see [2.6](#26-model-ready-tables-)). Counting the rest would make artists look as if they never failed.
 
 (That test trained on sales before 2011 and scored later ones. It ignores any overall shift in price level, so read it as a comparison between features, not as the accuracy of a finished model.)
 
@@ -292,11 +292,11 @@ A record of failing also predicts failing. These are paintings offered from 2010
 
 | Failed before | Paintings | Failed this time |
 |---|---:|---:|
-| under 10% | 743 | 17.2% |
-| 10–20% | 2,673 | 16.6% |
-| 20–30% | 3,556 | 27.4% |
-| 30–40% | 2,545 | 32.1% |
-| 40% or more | 1,815 | 39.2% |
+| under 10% | 616 | 16.9% |
+| 10–20% | 2,405 | 15.8% |
+| 20–30% | 3,192 | 26.9% |
+| 30–40% | 2,526 | 30.2% |
+| 40% or more | 2,241 | 39.2% |
 
 **Cold starts:** 844 paintings (2.5%) have no price history at all, and 2,407 more have fewer than five prices. Those need other evidence, such as size, medium, house and estimate.
 
@@ -315,6 +315,67 @@ The first group matters most. When an artist sold one work in a country that yea
 *Finance analogy:* it's like testing a trading rule on 2 January with that year's average price as an input. The backtest looks brilliant and can't be traded.
 
 This says how the columns were made. It doesn't say the authors' published results are wrong: we haven't checked which columns their models used.
+
+## 2.6 Model-ready tables ✅
+
+Three tables, one row per example, built by [`95_model.sql`](../src/fineart/db/sql/derive/95_model.sql). The second notebook, [02_meet_the_training_data](../notebooks/02_meet_the_training_data.ipynb), walks through them.
+
+| Table | One row is | Train (to 2012) | Validation (2013) | Test (2014–15) |
+|---|---|---:|---:|---:|
+| `model_a_fair_value` | a sold Lee painting | 24,376 | 1,965 | 2,243 |
+| `model_b_sell_through` | a Lee painting offered from 2008, sold or not | 10,684 | 2,704 | 2,893 |
+| `model_c_index` | a painting sale, dealer (48,232) or auction (28,584) | | | |
+
+Model C's repeat-sales index uses `repeat_sale` directly: 2,012 painting resales.
+
+### Sales whose results can't be true
+
+Lee has no "unsold" flag. A lot with an estimate and no price is *read* as unsold, which only works where the source recorded the whole sale. Building Model B showed three gaps, now marked in `sale_record`:
+
+| Gap | Example | Rule | From 2008 |
+|---|---|---|---:|
+| Failures not recorded | Christie's in 2008: 8 unsold of 1,375, in a financial crisis. Farsetti Arte: almost none in any year | Under 3% unsold in a house's year of 25 or more lots, or none in a sale of 40 or more | 120 sales, 2,259 lots |
+| Results not in yet | Christie's, 14 April 2015: 72 of 72 "unsold", in the data's last weeks | Nothing sold in a sale of 8 or more lots | 20 sales, 408 lots |
+| Prices in the wrong units | Two Danish sales: every price is about a tenth of its estimate | Usual price under a fifth of the estimate, 3 or more lots | 7 sales, 72 prices |
+
+Left in, the first gap would teach Model B that "Christie's in 2008" and "Farsetti Arte" mean *sold*. Phase 1 found this trap for the years before 2007. It reaches further than we thought.
+
+**The cost of the rules:** they judge a sale by its results, so a few genuine sell-outs go too, probably including Sotheby's (AUCTION) RED charity sale of February 2008. **What they miss:** mistakes in single lots. A Varejão painting in 2013 has a price of 1,450 reais against an estimate of 700,000–900,000. Phase 3 should use methods that one bad row can't pull around.
+
+*This also corrects 2.5.* Artists' failure rates counted those sales as if nothing had failed. The table in 2.5 is updated; its pattern is unchanged.
+
+### Choices
+
+- **Split by date, never at random.** Train on the past, choose on 2013, grade once on 2014–15. *Finance analogy:* a walk-forward backtest.
+- **`event_year` is not a feature.** A model has never seen a future year, and the year also encodes changes in what was recorded. `market_level_1y` does the job instead: whether paintings sold in the past year went above or below their artists' records. It was +0.46 in 2007 and −0.08 in 2009.
+- **Model B needs an estimate.** An unsold lot is only in the data *because* it had an estimate, so "no estimate" would always mean "sold".
+- **Three levels of information.** Columns are grouped as the work and artist, the sale it was placed in, and the estimate. Phase 3 can then ask what each adds. Being chosen for an evening sale is already a specialist's opinion.
+- **Dealer sales count once.** The stock books enter 742 sales twice: one object, one year, usually the same price and buyer. The dealers have very few genuine resales, so the repeat-sales index rests on Lee.
+
+### Checks that the answer isn't in the question
+
+[`model_column.csv`](../src/fineart/db/seeds/model_column.csv) lists every column, what it means and whether a model may use it. The build stops if:
+
+- a table and the list differ, or the splits overlap in time;
+- one feature alone explains over 98% of the price;
+- a feature is blank much more often for sold lots than unsold ones (over 5 points; the widest real gap is 2.8);
+- any house, currency or other category with 100+ lots sold over 97% of the time. This is the check that would have caught Farsetti Arte.
+
+The "rewriting the future" test from 2.5 now covers every Model B feature as well.
+
+### The score to beat
+
+Scored on 2013 only, for paintings with a price history, a size and an estimate:
+
+| Guess | Typical miss | Within a factor of 2 |
+|---|---:|---:|
+| The artist's five-year median | ×1.91 | 53% |
+| Three inputs and a straight line (notebook, section 5) | ×1.70 | 61% |
+| The middle of the house's estimate | **×1.30** | **87%** |
+
+A typical miss of ×1.30 means half the guesses are within a factor of 1.30 of the hammer price. The specialists are very good, and they've seen the painting. Two cautions: only sold lots are scored, which flatters estimates that were too high, and bidders read estimates too.
+
+**One early result for Model B:** a painting that failed last time sold 60% of the time, against 71% for one that sold last time. That's although its estimate was typically about 30% lower than before. The trade calls such works *burned*.
 
 ## Deferred, with reasons
 

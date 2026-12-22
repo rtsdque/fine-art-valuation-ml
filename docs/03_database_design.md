@@ -173,11 +173,13 @@ The first two are worth remembering. **Column names lie, and the build should no
 
 ## 5. What it gives the models
 
+*Updated in Phase 2, when the [model tables](04_cleaning_and_features.md#26-model-ready-tables-) were built.*
+
 | Set | Events | Notes |
 |---|---:|---|
-| **Model A** (fair value): sold Lee paintings with a price | 28,607 | Auction lots by living artists; 76% from 1999–2015 |
-| **Model B** (sold/unsold): Lee paintings, 2008 onward | 17,369 | 27.7% bought in (inferred) |
-| **Model C** (long-run index): dealer sales of paintings with a price and a year | 53,488 | 98% from 1861–1965; mostly francs and dollars |
+| **Model A** (fair value): sold Lee paintings with a price | 28,584 | Auction lots by living artists; 76% from 1999–2015 |
+| **Model B** (sold/unsold): Lee paintings, 2008 onward, in sales with usable results | 16,281 | 28.7% bought in (inferred) |
+| **Model C** (long-run index): dealer sales of paintings with a dollar price and a year | 48,232 | From 1870, when prices can first be put in 2025 dollars. Plus the 28,584 auction sales |
 | Dealer round trips: paintings with both purchase cost and sale price | 51,657 | a buy price and a sell price for the same object |
 
 ---

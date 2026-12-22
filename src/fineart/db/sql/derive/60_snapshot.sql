@@ -19,13 +19,14 @@ WITH lot AS (
            CASE WHEN e.outcome = 'sold' AND m.amount_usd_2025 * h.hammer > 0
                 THEN m.amount_usd_2025 * h.hammer / h.price END AS hammer,
            nullif(p.area_cm2, 0) AS area_cm2,
-           -- Lee only records failed lots properly from 2008 (docs/02, section 3.2). Counting
-           -- earlier years would make every artist look as if they never failed.
-           e.event_date >= DATE '2008-01-01' AS failures_recorded
+           -- Counting sales whose failures weren't recorded would make artists look as if
+           -- they never failed (see 35_sale_record.sql).
+           q.outcomes_usable
     FROM event e
     JOIN artwork a USING (artwork_id)
     JOIN artwork_physical p USING (artwork_id)
     JOIN artist r ON r.artist_id = e.artist_id
+    JOIN sale_record q ON q.sale_id = e.sale_id
     LEFT JOIN hammer_price h USING (event_id)
     LEFT JOIN amount_value m ON m.event_id = e.event_id AND m.amount_type = 'price'
     WHERE e.source_id = 'lee2024_figshare' AND e.date_precision = 'day'
@@ -45,8 +46,8 @@ counted AS (
            median(hammer) OVER recent            AS median_hammer_5y,
            max(hammer) OVER recent               AS max_hammer_5y,
            median(hammer / area_cm2) OVER recent AS median_hammer_per_cm2_5y,
-           count(*) FILTER (failures_recorded) OVER recent AS offered_5y,
-           count(*) FILTER (failures_recorded AND outcome = 'bought_in') OVER recent
+           count(*) FILTER (outcomes_usable) OVER recent AS offered_5y,
+           count(*) FILTER (outcomes_usable AND outcome = 'bought_in') OVER recent
                                                  AS bought_in_5y
     FROM lot
     WINDOW career AS (PARTITION BY artist_id ORDER BY event_date

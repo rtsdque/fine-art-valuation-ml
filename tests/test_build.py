@@ -20,7 +20,7 @@ import duckdb
 import pandas as pd
 import pytest
 
-from fineart.db.build import DERIVED_CHECKS, BuildError, build
+from fineart.db.build import DERIVED_CHECKS, BuildError, build, check_models
 
 LEE_COLUMNS = [
     "case_id", "sales_id", "lot_num", "artist_name", "lot_title", "nationality",
@@ -629,13 +629,14 @@ def test_a_photograph_sale_full_of_paintings_stops_the_build(tmp_path):
 
 
 def offer(case_id, title, date, hammer=None, *, artist="Rita Resale", year="1990", genre="1",
-          size=("40", "30"), sale=None, provenance=""):  # fmt: skip
-    """A lot at Christie's New York on `date`, at a hammer price in USD (None: bought in)."""
+          size=("40", "30"), sale=None, provenance="", house="Christie",
+          estimate=("4,000", "6,000")):  # fmt: skip
+    """A New York lot on `date`, at a hammer price in USD (None: bought in)."""
     price = [f"{hammer:,}", "USD", "Hammer"] if hammer else ["", "", ""]
     return [
-        str(case_id), "", str(case_id), artist, title, "", "1950", year, genre, "Christie",
+        str(case_id), "", str(case_id), artist, title, "", "1950", year, genre, house,
         "New York", f"Lot {case_id}", str(hammer or "."), sale or f"Sale of {date}", date,
-        date[-4:], *price, "4,000", "6,000", "0", "4", *size, "0", provenance,
+        date[-4:], *price, *estimate, "0", "4", *size, "0", provenance,
     ]  # fmt: skip
 
 
@@ -838,6 +839,16 @@ def test_changing_the_future_never_changes_the_past(tmp_path):
     past = [*HISTORY[:1], flip(HISTORY[1]), *HISTORY[2:]]
     assert snapshots(tmp_path / "c", [*past, TARGET, *UNKNOWABLE])["lee:410"] != before["lee:410"]
 
+    def features(folder):
+        con = duckdb.connect(str(tmp_path / folder / "fineart.duckdb"), read_only=True)
+        row = model_row(con, "model_b_sell_through", 410)
+        con.close()
+        row.pop("sold")
+        return row
+
+    # The same holds for everything else Model B is told about the lot.
+    assert features("a") == features("b") != features("c")
+
 
 def test_a_leaking_track_record_would_stop_the_build(repeat_db, tmp_path):
     label = next(k for k in DERIVED_CHECKS if k.startswith("artist track records"))
@@ -848,4 +859,197 @@ def test_a_leaking_track_record_would_stop_the_build(repeat_db, tmp_path):
     con = duckdb.connect(str(copy))
     con.execute("UPDATE artist_snapshot SET prior_lots = prior_lots + 1 WHERE event_id = 'lee:313'")
     assert [row[0] for row in con.execute(DERIVED_CHECKS[label]).fetchall()] == ["lee:313"]
+    con.close()
+
+
+# ---------------------------------------------------------------- which results can be trusted
+
+
+def sale(first_id, n, date, *, house, hammer=5_000, failed=0):
+    """A sale of n paintings by different artists, the first `failed` of them unsold."""
+    return [
+        offer(first_id + i, f"Work {first_id + i}", date, None if i < failed else hammer,
+              artist=f"Artist {i}", house=house)
+        for i in range(n)
+    ]  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def record_db(tmp_path_factory):
+    lots = [
+        # A house that lists no failures in 2010, over 30 lots in two sales, but does in 2011.
+        *sale(1000, 15, "May 3, 2010", house="Silent House"),
+        *sale(1100, 15, "October 4, 2010", house="Silent House"),
+        *sale(1200, 30, "May 2, 2011", house="Silent House", failed=9),
+        # 40 lots and not one failure, at a house that records them elsewhere that year.
+        *sale(1300, 40, "June 7, 2011", house="Silent House"),
+        # Nothing "sold": the results never arrived. Seven of seven could be a bad day.
+        *sale(1400, 8, "June 1, 2012", house="Early Export", failed=8),
+        *sale(1500, 7, "June 2, 2012", house="Early Export", failed=7),
+        # Prices a tenth of the estimates, in every lot.
+        *sale(1600, 4, "June 3, 2012", house="Decimal House", hammer=500),
+        # Before 2008.
+        *sale(1700, 5, "June 4, 2007", house="Silent House", failed=2),
+    ]
+    result = build_with(tmp_path_factory.mktemp("records"), lots)
+    con = duckdb.connect(str(result.db_path), read_only=True)
+    yield con
+    con.close()
+
+
+def record(con, case_id):
+    return con.execute(
+        "SELECT failures_recorded, results_complete, prices_usable FROM sale_record "
+        "JOIN event USING (sale_id) WHERE event_id = ?",
+        [f"lee:{case_id}"],
+    ).fetchone()
+
+
+def test_sales_with_impossible_results_are_marked(record_db):
+    assert record(record_db, 1000) == record(record_db, 1100) == (False, True, True)
+    assert record(record_db, 1200) == (True, True, True)
+    assert record(record_db, 1300) == (False, True, True)
+    assert record(record_db, 1400) == (True, False, True)
+    assert record(record_db, 1500) == (True, True, True)
+    assert record(record_db, 1600) == (True, True, False)
+    assert record(record_db, 1700) == (False, True, True)
+
+
+def test_unusable_prices_have_no_hammer_price(record_db):
+    assert hammer(record_db, "lee:1600")[0] is None
+    assert one(record_db, "SELECT price FROM v_event_value WHERE event_id = 'lee:1600'") == (500,)
+
+
+def test_model_b_learns_only_from_usable_results(record_db):
+    rows = record_db.execute("SELECT event_id, sold FROM model_b_sell_through").fetchall()
+    by_sale = {}
+    for event_id, sold in rows:
+        case_id = int(event_id.removeprefix("lee:"))
+        if case_id >= 1000:
+            by_sale.setdefault(case_id // 100, []).append(sold)
+    # Sale 16 stays: its prices are wrong, but the lots did sell.
+    assert {k: (len(v), sum(v)) for k, v in by_sale.items()} == {
+        12: (30, 21), 15: (7, 0), 16: (4, 4),
+    }  # fmt: skip
+
+
+# ---------------------------------------------------------------- the model tables
+
+
+def model_row(con, table, case_id):
+    cursor = con.execute(f"SELECT * FROM {table} WHERE event_id = ?", [f"lee:{case_id}"])
+    names = [c[0] for c in cursor.description]
+    row = cursor.fetchone()
+    return row and dict(zip(names, row, strict=True))
+
+
+@pytest.fixture(scope="module")
+def model_db(tmp_path_factory):
+    lots = [
+        # One painting: sold in 2005, failed in 2011, sold in 2013.
+        offer(2001, "Red Room", "May 11, 2005", 20_000, size=("30", "20")),
+        offer(2002, "Red Room", "May 11, 2011", None, size=("30", "20")),
+        offer(2003, "Red Room", "May 15, 2013", 45_000, size=("30", "20"),
+              sale="Contemporary Art Evening Sale", estimate=("20,000", "80,000")),
+        # The last and first days of each split.
+        offer(2011, "Last Train", "December 31, 2012", 5_000, sale="Part II"),
+        offer(2012, "First Check", "January 1, 2013", 5_000, sale="Art, Vente du Soir"),
+        offer(2013, "First Test", "January 1, 2014", 5_000, sale="Post-War Afternoon Session"),
+        # Titles.
+        offer(2021, "Ohne Titel (zwei)", "May 12, 2010", 5_000),
+        offer(2022, "Six works: Untitled", "May 12, 2010", 5_000),
+        # Not for the models: a print, and a sold lot with no estimate (Model A only).
+        offer(2031, "A Print", "May 12, 2010", 5_000, genre="4"),
+        offer(2032, "Estimate on Request", "May 12, 2010", 5_000, estimate=("", "")),
+        # Made when the artist was 5: a data error.
+        offer(2033, "Early Work", "May 12, 2010", 5_000, year="1955"),
+    ]  # fmt: skip
+    result = build_with(tmp_path_factory.mktemp("model"), lots)
+    con = duckdb.connect(str(result.db_path), read_only=True)
+    yield con
+    con.close()
+
+
+def test_a_model_row_knows_the_paintings_own_history(model_db):
+    a = model_row(model_db, "model_a_fair_value", 2003)
+    assert a["times_offered_before"] == 2
+    assert a["years_since_last_offered"] == pytest.approx(2.0, abs=0.02)
+    assert a["last_offer_failed"] is True
+    # The last price is from 2005: the 2011 offer failed.
+    real_2005 = 20_000 * fred_cpi(2025) / fred_cpi(2005)
+    assert a["last_hammer_usd_2025"] == pytest.approx(real_2005)
+    assert a["log_hammer"] == pytest.approx(math.log(45_000 * fred_cpi(2025) / fred_cpi(2013)))
+    assert (a["split"], a["sale_type"], a["sale_currency"]) == ("validation", "evening", "USD")
+    # The middle of 20,000 and 80,000 on a log scale is 40,000.
+    assert a["estimate_mid_usd_2025"] == pytest.approx(40_000 * fred_cpi(2025) / fred_cpi(2013))
+    assert (a["work_age"], a["artist_age_when_made"]) == (23, 40)
+    first = model_row(model_db, "model_a_fair_value", 2001)
+    assert (first["times_offered_before"], first["last_hammer_usd_2025"]) == (0, None)
+    assert model_row(model_db, "model_a_fair_value", 2002) is None  # unsold: no price to learn
+    assert model_row(model_db, "model_b_sell_through", 2002)["sold"] is False
+
+
+def test_the_split_is_by_date(model_db):
+    splits = [model_row(model_db, "model_b_sell_through", i) for i in (2011, 2012, 2013)]
+    assert [r["split"] for r in splits] == ["train", "validation", "test"]
+    assert [r["sale_type"] for r in splits] == ["part_two", "evening", "day"]
+
+
+def test_what_goes_into_each_model(model_db):
+    assert model_row(model_db, "model_a_fair_value", 2031) is None
+    assert model_row(model_db, "model_a_fair_value", 2032) is not None
+    assert model_row(model_db, "model_b_sell_through", 2032) is None
+    flags = [model_row(model_db, "model_a_fair_value", i) for i in (2021, 2022, 2003)]
+    assert [r["is_untitled"] for r in flags] == [True, True, False]
+    assert [r["is_several_works"] for r in flags] == [False, True, False]
+    assert model_row(model_db, "model_a_fair_value", 2033)["artist_age_when_made"] is None
+    # Model B must not be able to see a price, or anything worked out from one afterwards.
+    columns = {c[0] for c in model_db.execute("DESCRIBE model_b_sell_through").fetchall()}
+    assert not columns & {"hammer_price_usd_2025", "log_hammer", "hammer_method", "outcome"}
+
+
+def test_a_dealer_sale_entered_twice_counts_once(tmp_path):
+    first = GOUPIL_ROWS[0]
+    again = ["G-9", *first[1:]]
+    later = ["G-10", *first[1:]]
+    later[GOUPIL_COLUMNS.index("Sale Date-Year")] = "1890"
+    result = build(
+        raw_dir=make_raw(tmp_path, goupil_rows=[*GOUPIL_ROWS, again, later]),
+        work_dir=tmp_path / "work",
+        db_path=tmp_path / "fineart.duckdb",
+        report_path=None,
+    )
+    con = duckdb.connect(str(result.db_path), read_only=True)
+    rows = con.execute(
+        "SELECT event_year, count(*) FROM model_c_index WHERE source_id = 'getty_goupil' "
+        "GROUP BY 1 ORDER BY 1"
+    ).fetchall()
+    con.close()
+    assert rows == [(1872, 1), (1890, 1)]
+
+
+def writable_copy(con, tmp_path):
+    path = con.execute("SELECT path FROM duckdb_databases() WHERE NOT internal").fetchone()[0]
+    shutil.copy(path, tmp_path / "copy.duckdb")
+    return duckdb.connect(str(tmp_path / "copy.duckdb"))
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ("ALTER TABLE model_b_sell_through ADD COLUMN price DOUBLE", "only in the table"),
+        ("UPDATE model_a_fair_value SET split = 'train' WHERE split = 'test'", "past the start"),
+        ("UPDATE model_a_fair_value SET max_hammer_5y = exp(log_hammer)", "alone explains"),
+        ("UPDATE model_b_sell_through SET year_created = NULL WHERE sold", "is blank"),
+        ("UPDATE model_b_sell_through SET house_group = 'X' WHERE sold", "house_group = X"),
+    ],
+)
+def test_a_giveaway_stops_the_build(record_db, model_db, tmp_path, monkeypatch, change, message):
+    monkeypatch.setattr("fineart.db.build.ONE_SIDED_LOTS", 10)
+    monkeypatch.setattr("fineart.db.build.BLANK_LOTS", 5)
+    con = writable_copy(model_db if "split" in change else record_db, tmp_path)
+    con.execute("UPDATE model_b_sell_through SET house_group = event_id, sale_type = event_id")
+    con.execute(change)
+    with pytest.raises(BuildError, match=message):
+        check_models(con)
     con.close()
