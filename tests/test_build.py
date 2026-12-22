@@ -4,7 +4,8 @@ The sample rows copy the quirks found in the real data: a Windows-1252 file,
 a price recorded as '.', a currency recorded as '4', a cost the Getty marked
 "[rayé]", a duplicated record number, a painting on paper, a month of 0, an
 auction-house name with an HTML code in it, a blank currency, a franc
-before and after the 1960 redenomination, prices that include the buyer's premium.
+before and after the 1960 redenomination, prices that include the buyer's
+premium, sizes written width first or in "ft.", and a qualifier in French.
 
 Small stand-ins for the macro files are written too, with round numbers so the
 expected dollar values can be worked out by hand (see make_macro).
@@ -40,9 +41,10 @@ LEE_ROWS = [
      "Sotheby", "London", "Lot 3", "2400", "Prints", "June 30, 2011", "2011",
      "1,500", "GBP", "Premium", "1,000", "1,500", "2", "8", "20", "20", "0", ""],
     # A work on paper sold in EUR, at a house whose '&' was exported as an HTML code.
+    # Width 0: not recorded.
     ["4", "12", "504", "Gerhard Richter", "Ohne Titel", "German", "1932", "1999",
      "Works on Paper", "Karl &amp; Faber", "Munich", "Lot 4", "13000", "Art", "May 1, 2008",
-     "2008", "10,000", "EUR", "Hammer", "8,000", "12,000", "1", "17", "10", "15", "0", ""],
+     "2008", "10,000", "EUR", "Hammer", "8,000", "12,000", "1", "17", "10", "0", "0", ""],
     # A Beijing lot whose currency was exported as a bare '4' (yuan).
     ["5", "13", "505", "Zeng Fanzhi", "Mask", "Chinese", "1964", "1996", "4",
      "Poly International Auction", "Beijing", "Lot 5", "15000", "Spring", "June 4, 2010",
@@ -69,15 +71,17 @@ GOUPIL_ROWS = [
      "Paysage", "Peinture", "", "54 X 65", "", "1872", "3", "2", "1872", "5", "14",
      "Vendu", "", "Durand", "1000", "francs", "800", "francs"],
     # Same object back in stock; month 0 = not recorded; a struck-through cost.
+    # (Goupil sizes are centimetres, height first: 54 high, 65 wide.)
     ["G-2", "g-object-1", "Monet", "MONET, CLAUDE", "French", "", "500019484", "Marine",
      "Paysage", "Peinture", "", "54 X 65", "", "1880", "0", "0", "", "", "",
      "Non vendu", "", "", "", "", "580 [rayé]", ""],
     # A record number that appears twice; a "painting" whose medium is paper;
-    # a cost with the currency left blank, bought before 1870.
-    ["G-3", "g-object-2", "Cabanel", "CABANEL, ALEXANDRE", "French", "", "500017530",
-     "Etude", "Portrait", "Peinture", "Papier", "", "", "1865", "1", "1", "", "", "",
-     "Annulé", "", "", "", "", "300", ""],
-    ["G-3", "g-object-2", "Cabanel", "CABANEL, ALEXANDRE", "French", "", "500017530",
+    # a cost with the currency left blank, bought before 1870; a copy ("copie d'après").
+    ["G-3", "g-object-2", "Cabanel", "CABANEL, ALEXANDRE", "French", "copie d'après",
+     "500017530", "Etude", "Portrait", "Peinture", "Papier", "", "", "1865", "1", "1", "", "",
+     "", "Annulé", "", "", "", "", "300", ""],
+    ["G-3", "g-object-2", "Cabanel", "CABANEL, ALEXANDRE", "French", "copie d'après",
+     "500017530",
      "Etude", "Portrait", "Peinture", "Papier", "", "", "1865", "1", "1", "", "", "",
      "Annulé", "", "", "", "", "300", ""],
 ]  # fmt: skip
@@ -89,18 +93,20 @@ KNOEDLER_COLUMNS = [
     "Price Amount", "Price Currency", "Purch. Amount", "Purch. Currency",
 ]  # fmt: skip
 KNOEDLER_ROWS = [
-    # No ULAN ID here: it must come from Goupil's authority names.
+    # No ULAN ID here: it must come from Goupil's authority names. Knoedler sizes are
+    # inches, width first: 36 1/4 wide, 28 3/4 high.
     ["K-1", "100", "C. Monet", "MONET, CLAUDE", "French", "", "Haystack", "Landscape",
-     "Painting", "", "", "", "1904", "11", "2", "1905", "3", "2", "Sold", "Durand-Ruel",
-     "Mr. X", "5000", "dollars", "3000", "francs"],
-    ["K-2", "100", "Anon.", "[ANONYMOUS]", "", "", "Haystack", "Landscape", "Painting", "",
-     "", "", "1910", "1", "1", "", "", "", "Unsold", "", "", "", "", "", ""],
+     "Painting", "C [canvas]", "36 1/4 x 28 3/4", "", "1904", "11", "2", "1905", "3", "2",
+     "Sold", "Durand-Ruel", "Mr. X", "5000", "dollars", "3000", "francs"],
+    ["K-2", "100", "Anon.", "[ANONYMOUS]", "", "school", "Haystack", "Landscape", "Painting",
+     "", "", "", "1910", "1", "1", "", "", "", "Unsold", "", "", "", "", "", ""],
     ["K-3", "", "Rodin", "RODIN, AUGUSTE", "French", "", "Bust", "Portrait", "Sculpture", "",
      "", "", "1920", "6", "1", "", "", "", "Expensed", "", "", "", "", "200", "cadre compris"],
-    # Bought in Paris after the 1960 redenomination: new francs.
+    # Bought in Paris after the 1960 redenomination: new francs. A size in "ft.": feet,
+    # or framed?
     ["K-4", "200", "Dubuffet", "DUBUFFET, JEAN", "French", "", "Paysage", "Landscape",
-     "Painting", "", "", "", "1962", "3", "1", "1963", "4", "2", "Sold", "Galerie X", "Mr. Y",
-     "20000", "dollars", "50000", "francs"],
+     "Painting", "", "21 3/4 x 18 ft.", "", "1962", "3", "1", "1963", "4", "2", "Sold",
+     "Galerie X", "Mr. Y", "20000", "dollars", "50000", "francs"],
 ]  # fmt: skip
 
 # Stand-in macro data. JST rates are units of local currency per dollar at year end.
@@ -155,11 +161,13 @@ def write_csv(path: Path, columns, rows, encoding: str) -> None:
         writer.writerows(rows)
 
 
-def make_raw(root: Path, goupil_rows=GOUPIL_ROWS, lee_rows=LEE_ROWS) -> Path:
+def make_raw(
+    root: Path, goupil_rows=GOUPIL_ROWS, lee_rows=LEE_ROWS, knoedler_rows=KNOEDLER_ROWS
+) -> Path:
     raw = root / "raw"
     write_csv(raw / "lee2024_figshare/transactions.csv", LEE_COLUMNS, lee_rows, "cp1252")
     write_csv(raw / "getty_goupil/goupil.csv", GOUPIL_COLUMNS, goupil_rows, "utf-8-sig")
-    write_csv(raw / "getty_knoedler/knoedler.csv", KNOEDLER_COLUMNS, KNOEDLER_ROWS, "utf-8-sig")
+    write_csv(raw / "getty_knoedler/knoedler.csv", KNOEDLER_COLUMNS, knoedler_rows, "utf-8-sig")
     make_macro(raw)
     return raw
 
@@ -515,3 +523,75 @@ def test_default_premium_rate_must_match_the_fitted_rates(tmp_path):
             enumerate(HAMMERS)]  # fmt: skip
     with pytest.raises(BuildError, match="default premium rate"):
         build_with(tmp_path, lots)
+
+
+# ---------------------------------------------------------------- sizes, supports, attributions
+
+
+def size(con, artwork_id):
+    return one(
+        con,
+        "SELECT round(height_cm, 2), round(width_cm, 2), orientation, size_status "
+        "FROM artwork_physical WHERE artwork_id = ?",
+        artwork_id,
+    )
+
+
+def test_each_book_is_read_in_its_own_units_and_order(db):
+    # Goupil "54 X 65": centimetres, height first.
+    assert size(db, "goupil:g-object-1") == (54, 65, "landscape", "parsed")
+    # Knoedler "36 1/4 x 28 3/4": inches, width first. 28.75 in high, 36.25 in wide.
+    assert size(db, "knoedler:100") == (73.03, 92.08, "landscape", "parsed")
+    # Lee: separate columns in inches. 40 in high, 30 in wide.
+    assert size(db, "lee:1") == (101.6, 76.2, "portrait", "parsed")
+
+
+def test_unreadable_sizes_are_not_guessed(db):
+    assert size(db, "lee:4") == (None, None, None, "unparsed")  # a width of 0
+    assert size(db, "knoedler:200") == (None, None, None, "unparsed")  # "ft.": feet or framed?
+    assert size(db, "goupil:g-object-2") == (None, None, None, "none")  # no size recorded
+
+
+def test_support_is_read_from_the_medium(db):
+    assert one(db, "SELECT support FROM artwork_physical WHERE artwork_id = 'knoedler:100'") == (
+        "canvas",
+    )
+
+
+def test_attribution_qualifiers(db):
+    sql = "SELECT attribution FROM event_attribution WHERE event_id = ?"
+    assert one(db, sql, "goupil:G-3#1") == ("copy",)  # "copie d'après": accents folded
+    assert one(db, sql, "knoedler:K-2") == ("school",)
+    assert one(db, sql, "lee:1") == ("full",)  # no qualifier
+    sql = "SELECT attribution, height_cm FROM v_event_value WHERE event_id = 'knoedler:K-1'"
+    row = one(db, sql)
+    assert row == ("full", pytest.approx(73.025))
+
+
+def test_unknown_attribution_stops_the_build(tmp_path):
+    changed = [list(row) for row in GOUPIL_ROWS]
+    changed[0][GOUPIL_COLUMNS.index("Attrib Mod 1")] = "atelier de"  # workshop: no rule yet
+    with pytest.raises(BuildError, match="attribution qualifiers"):
+        build(
+            raw_dir=make_raw(tmp_path, goupil_rows=changed),
+            work_dir=tmp_path / "work",
+            db_path=tmp_path / "fineart.duckdb",
+            report_path=None,
+        )
+
+
+def test_sizes_read_the_wrong_way_round_stop_the_build(tmp_path):
+    """50 Knoedler landscapes written height first would come out taller than wide."""
+    landscapes = [
+        [f"K-{100 + i}", "", "Anon.", "[ANONYMOUS]", "", "", f"View {i}", "Landscape",
+         "Painting", "", "20 x 30", "", "1900", "1", "1", "", "", "", "Unsold", "", "", "",
+         "", "", ""]
+        for i in range(50)
+    ]  # fmt: skip
+    with pytest.raises(BuildError, match="wrong way round"):
+        build(
+            raw_dir=make_raw(tmp_path, knoedler_rows=KNOEDLER_ROWS + landscapes),
+            work_dir=tmp_path / "work",
+            db_path=tmp_path / "fineart.duckdb",
+            report_path=None,
+        )

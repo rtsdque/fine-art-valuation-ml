@@ -1,0 +1,4 @@
+source_id,unit,cm_per_unit,first_number,evidence
+lee2024_figshare,in,2.54,height,"Separate height and width columns. The authors' model table has size_inchsqr = height x width for 99.98% of lots, and Richter's Abstraktes Bild (809-4) is 118.31 x 98.62, its published 300.5 x 250.5 cm."
+getty_goupil,cm,1,height,"Fractions are halves, quarters, tenths and thirds; 2 in eighths out of 3,400. Same artists in both books: Goupil sizes in cm match Knoedler's in inches (median ratio 0.94). Landscapes are wider than tall when the first number is the height."
+getty_knoedler,in,2.54,width,"Fractions are quarters, eighths and sixteenths. Landscapes have the larger number first (79%) and portraits second (88%): the book writes width x height."

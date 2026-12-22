@@ -1,6 +1,8 @@
 """The reference mappings in src/fineart/db/seeds/ are data. These tests keep them consistent."""
 
 import csv
+import re
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -32,6 +34,8 @@ def rows(name: str) -> list[dict[str, str]]:
         ("house_group_map.csv", ("house_name",)),
         ("house_tier.csv", ("house_group",)),
         ("premium_schedule.csv", ("house_group", "currency", "valid_from")),
+        ("dimension_format.csv", ("source_id",)),
+        ("attribution_map.csv", ("pattern",)),
     ],
 )
 def test_keys_are_unique(name, key):
@@ -135,3 +139,50 @@ def test_premium_evidence():
         assert r["evidence"] in {"press", "data", "default"}, r
         assert (r["evidence"] == "press") == (r["source_url"] is not None), r
         assert r["house_group"] in known_groups, r
+
+
+# ---------------------------------------------------------------- sizes and attributions
+
+
+def test_dimension_formats():
+    formats = {r["source_id"]: r for r in rows("dimension_format.csv")}
+    assert set(formats) == {"lee2024_figshare", "getty_goupil", "getty_knoedler"}
+    for r in formats.values():
+        assert float(r["cm_per_unit"]) == {"cm": 1.0, "in": 2.54}[r["unit"]], r
+        assert r["first_number"] in {"height", "width"}, r
+        assert r["evidence"], r
+    # Pinned by the evidence in the seed: Knoedler writes the width first.
+    assert formats["getty_knoedler"]["first_number"] == "width"
+
+
+ATTRIBUTIONS = {
+    "full", "attributed", "uncertain", "school", "follower", "copy", "collaboration",
+    "reattributed",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("qualifier", "attribution"),
+    [
+        ("copie d'après", "copy"),
+        ("Copy after", "copy"),
+        ("attribué à", "attributed"),
+        ("school; attributed", "school"),
+        ("école de", "school"),
+        ("changé de", "reattributed"),
+        ("?", "uncertain"),
+        ("or batoni", "uncertain"),
+        ("et Verboeckhoven, Eug.", "collaboration"),
+        ("manner of; style of", "follower"),
+        ("re-attributed to diepenbeeck", "reattributed"),
+        ("peint par", "full"),
+    ],
+)
+def test_each_qualifier_matches_exactly_one_rule(qualifier, attribution):
+    """The build matches these patterns against folded text: lower case, accents stripped."""
+    rules = rows("attribution_map.csv")
+    assert {r["attribution"] for r in rules} <= ATTRIBUTIONS
+    decomposed = unicodedata.normalize("NFKD", qualifier.strip().lower())
+    folded = "".join(c for c in decomposed if not unicodedata.combining(c))
+    matches = [r["attribution"] for r in rules if re.search(r["pattern"], folded)]
+    assert matches == [attribution]

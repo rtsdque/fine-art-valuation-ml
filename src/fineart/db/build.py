@@ -276,6 +276,48 @@ DERIVED_CHECKS = {
                avg(hammer_is_round::INTEGER) AS round_share
         FROM hammer_price WHERE hammer_method = 'schedule'
         GROUP BY ALL HAVING count(*) >= 20 AND avg(hammer_is_round::INTEGER) < 0.8""",
+    "attribution qualifiers matching no rule, or more than one, in attribution_map.csv": """
+        SELECT attribution_raw, rules FROM attribution_match WHERE rules <> 1""",
+    "sizes read the wrong way round: landscapes taller than wide, or portraits wider than "
+    "tall, for more than a third of 50+ paintings (check first_number in "
+    "dimension_format.csv)": """
+    WITH sized AS (
+        SELECT e.source_id, e.artist_id, p.*, fold(a.subject_raw) AS subject
+        FROM artwork_physical p
+        JOIN artwork a USING (artwork_id)
+        JOIN (SELECT DISTINCT artwork_id, source_id, artist_id FROM event) e USING (artwork_id)
+        WHERE a.object_category = 'painting' AND p.height_cm IS NOT NULL
+    )
+        SELECT source_id, CASE WHEN subject LIKE 'portrait%' THEN 'portrait' ELSE 'landscape' END
+                   AS kind,
+               count(*) AS paintings,
+               avg((orientation = CASE WHEN subject LIKE 'portrait%' THEN 'landscape'
+                                       ELSE 'portrait' END)::INTEGER) AS wrong_way_share
+        FROM sized
+        WHERE subject LIKE 'paysage%' OR subject LIKE 'landscape%' OR subject LIKE 'portrait%'
+        GROUP BY ALL
+        HAVING count(*) >= 50 AND wrong_way_share > 1 / 3""",
+    "the same artists' paintings differ in size between two sources by more than a quarter "
+    "(median, 20+ artists with 10+ paintings in each; check the units in "
+    "dimension_format.csv)": """
+    WITH sized AS (
+        SELECT e.source_id, e.artist_id, p.*, fold(a.subject_raw) AS subject
+        FROM artwork_physical p
+        JOIN artwork a USING (artwork_id)
+        JOIN (SELECT DISTINCT artwork_id, source_id, artist_id FROM event) e USING (artwork_id)
+        WHERE a.object_category = 'painting' AND p.height_cm IS NOT NULL
+    ),
+    per_artist AS (
+        SELECT source_id, artist_id, median(greatest(height_cm, width_cm)) AS long_side
+        FROM sized WHERE artist_id LIKE 'ulan:%'
+        GROUP BY ALL HAVING count(*) >= 10
+    )
+        SELECT a.source_id, b.source_id, count(*) AS artists,
+               median(a.long_side / b.long_side) AS median_ratio
+        FROM per_artist a
+        JOIN per_artist b ON a.artist_id = b.artist_id AND a.source_id < b.source_id
+        GROUP BY ALL
+        HAVING count(*) >= 20 AND median(a.long_side / b.long_side) NOT BETWEEN 0.8 AND 1.25""",
     "default premium rate more than 2.5 points from the median rate fitted for houses": """
         SELECT s.rate_1 AS default_rate, median(f.rate) AS median_fitted_rate
         FROM premium_schedule s CROSS JOIN premium_rate_fit f
@@ -321,6 +363,13 @@ WARNING_CHECKS = {
             WHERE hammer_method = 'schedule' GROUP BY sale_id
             HAVING count(*) >= 8 AND avg(hammer_is_round::INTEGER) < 0.5)
         HAVING count(*) > 0""",
+    "paintings whose size text could not be read (source, status, count)": """
+        SELECT e.source_id, p.size_status, count(*)
+        FROM artwork_physical p
+        JOIN artwork a USING (artwork_id)
+        JOIN (SELECT DISTINCT artwork_id, source_id FROM event) e USING (artwork_id)
+        WHERE a.object_category = 'painting' AND p.size_status IN ('unparsed', 'implausible')
+        GROUP BY ALL ORDER BY ALL""",
     "house_group_map.csv entries that match no house in the data": """
         SELECT list(house_name ORDER BY house_name) FROM ref_house_group_map
         WHERE house_name NOT IN (SELECT house_name FROM house)
@@ -350,7 +399,9 @@ def md_table(con: duckdb.DuckDBPyConnection, sql: str) -> str:
         if isinstance(value, bool):
             return "yes" if value else "no"
         if isinstance(value, float):
-            return f"{value:.1%}" if "share" in name or name.endswith("rate") else f"{value:,.1f}"
+            if "share" in name or name.endswith("rate"):
+                return f"{value:.1%}"
+            return f"{value:.2f}" if name.endswith("ratio") else f"{value:,.1f}"
         if isinstance(value, int):
             return str(value) if "year" in name or name == "code" else f"{value:,}"
         return str(value).replace("|", "/")
@@ -587,6 +638,93 @@ REPORT_SECTIONS = [
         FROM premium_rate_fit ORDER BY lots DESC LIMIT 15""",
     ),
     (
+        "Sizes",
+        "Paintings only. Each source writes sizes its own way "
+        "(`seeds/dimension_format.csv`): Lee in inches, Goupil in centimetres height first, "
+        "Knoedler in inches **width first**. `sql/derive/40_artwork.sql` reads them all into "
+        "centimetres, height and width.",
+        """
+        SELECT e.source_id, f.unit, f.first_number, count(*) AS paintings,
+               avg((p.height_cm IS NOT NULL)::INTEGER) AS sized_share,
+               count(*) FILTER (WHERE p.size_status = 'unparsed') AS unparsed,
+               count(*) FILTER (WHERE p.size_status = 'implausible') AS implausible,
+               median(p.height_cm) AS median_height_cm, median(p.width_cm) AS median_width_cm
+        FROM artwork_physical p
+        JOIN artwork a USING (artwork_id)
+        JOIN (SELECT DISTINCT artwork_id, source_id FROM event) e USING (artwork_id)
+        JOIN ref_dimension_format f ON f.source_id = e.source_id
+        WHERE a.object_category = 'painting'
+        GROUP BY ALL ORDER BY 1""",
+    ),
+    (
+        "Sizes: which way round",
+        "Landscapes should come out wider than tall and portraits taller than wide. This is "
+        "how we know Knoedler writes the width first.",
+        """
+        WITH sized AS (
+            SELECT e.source_id, e.artist_id, p.*, fold(a.subject_raw) AS subject
+            FROM artwork_physical p
+            JOIN artwork a USING (artwork_id)
+            JOIN (SELECT DISTINCT artwork_id, source_id, artist_id FROM event) e USING (artwork_id)
+            WHERE a.object_category = 'painting' AND p.height_cm IS NOT NULL
+        )
+        SELECT source_id, subject, count(*) AS paintings,
+               avg((orientation = 'landscape')::INTEGER) AS landscape_share,
+               avg((orientation = 'portrait')::INTEGER) AS portrait_share
+        FROM sized
+        WHERE subject IN ('paysage', 'landscape', 'portrait', 'marine')
+        GROUP BY ALL HAVING count(*) >= 50 ORDER BY 1, 3 DESC""",
+    ),
+    (
+        "Sizes: the same artists in two books",
+        "For artists with 10 or more sized paintings in both dealer books, the median long side "
+        "in Goupil divided by the median in Knoedler, once both are in centimetres. Near 1 "
+        "means the units are right; had Goupil been inches too, it would be about 2.5.",
+        """
+        WITH sized AS (
+            SELECT e.source_id, e.artist_id, p.*, fold(a.subject_raw) AS subject
+            FROM artwork_physical p
+            JOIN artwork a USING (artwork_id)
+            JOIN (SELECT DISTINCT artwork_id, source_id, artist_id FROM event) e USING (artwork_id)
+            WHERE a.object_category = 'painting' AND p.height_cm IS NOT NULL
+        ),
+        per_artist AS (
+            SELECT source_id, artist_id, median(greatest(height_cm, width_cm)) AS long_side
+            FROM sized WHERE artist_id LIKE 'ulan:%'
+            GROUP BY ALL HAVING count(*) >= 10
+        )
+        SELECT a.source_id AS source_a, b.source_id AS source_b, count(*) AS artists,
+               median(a.long_side / b.long_side) AS median_ratio,
+               quantile_cont(a.long_side / b.long_side, 0.25) AS q25_ratio,
+               quantile_cont(a.long_side / b.long_side, 0.75) AS q75_ratio
+        FROM per_artist a
+        JOIN per_artist b ON a.artist_id = b.artist_id AND a.source_id < b.source_id
+        GROUP BY ALL""",
+    ),
+    (
+        "Supports",
+        "Read from the dealer books' medium text, for the few works where it is recorded. "
+        "Lee's materials are an uncoded number.",
+        """
+        SELECT a.object_category, p.support, count(*) AS artworks
+        FROM artwork_physical p JOIN artwork a USING (artwork_id)
+        WHERE p.support IS NOT NULL
+        GROUP BY ALL ORDER BY 1, 3 DESC""",
+    ),
+    (
+        "Attributions",
+        "Catalogue qualifiers on each event, in categories (`seeds/attribution_map.csv`). No "
+        "qualifier means the work is given to the named artist in full.",
+        """
+        SELECT x.attribution, count(*) FILTER (WHERE e.source_id = 'getty_goupil') AS goupil,
+               count(*) FILTER (WHERE e.source_id = 'getty_knoedler') AS knoedler,
+               count(*) FILTER (WHERE e.source_id = 'lee2024_figshare') AS lee,
+               array_to_string(list(DISTINCT x.attribution_raw
+                                    ORDER BY x.attribution_raw)[1:4], '; ') AS examples
+        FROM event_attribution x JOIN event e USING (event_id)
+        GROUP BY ALL ORDER BY goupil + knoedler + lee DESC""",
+    ),
+    (
         "Dates",
         "",
         """
@@ -619,7 +757,10 @@ def write_report(con: duckdb.DuckDBPyConnection, result: BuildResult, path: Path
         "every artwork has an event; primary and foreign keys enforced by DuckDB; "
         "Lee estimate-currency codes agree with sale currencies at 99% or more; "
         "every auction event has a decoded house name with no HTML codes left; "
-        "every premium schedule turns at least 80% of its prices back into round hammers.",
+        "every premium schedule turns at least 80% of its prices back into round hammers; "
+        "every attribution qualifier matches exactly one rule; dealer landscapes come out "
+        "wider than tall and portraits taller than wide; the same artists' paintings are the "
+        "same size in both dealer books.",
         "",
     ]
     if result.warnings:

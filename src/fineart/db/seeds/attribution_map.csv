@@ -1,0 +1,10 @@
+pattern,attribution,note
+^peint par$,full,"""painted by"": the named artist"
+^attribu,attributed,"attribue a, attributed"
+^(\?|possibly by)$,uncertain,a question mark or 'possibly by'
+^(or|ou) ,uncertain,"""X or Y"": one of two named artists"
+^(school|ecole de),school,"school, ecole de (also 'school; attributed')"
+^(manner of|style|follower of),follower,"manner of, style of, follower of"
+^cop(y|ie),copy,"copy after, copy by, copie par, copie d'apres"
+^(et|and|at) ,collaboration,"""et X"", ""and X"": painted with a second named artist (""at"" is a typo for ""et"")"
+^(changed from|change de|re-attributed),reattributed,the record notes a change of attribution

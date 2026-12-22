@@ -4,7 +4,7 @@
 
 ## Checks
 
-Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers.
+Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers; every attribution qualifier matches exactly one rule; dealer landscapes come out wider than tall and portraits taller than wide; the same artists' paintings are the same size in both dealer books.
 
 **Warnings** (expected; handled in Phase 2):
 
@@ -13,6 +13,7 @@ Passed: every raw value mapped; for each source, CSV records = rows loaded = eve
 - sold events with no usable date: [('getty_goupil', 1522), ('getty_knoedler', 433)]
 - amounts that could not be put in US dollars (method, count): [('getty_goupil', 'price', 'unknown_currency', 1), ('getty_goupil', 'purchase_cost', 'unknown_currency', 1), ('getty_knoedler', 'price', 'unknown_currency', 14), ('getty_knoedler', 'purchase_cost', 'unknown_currency', 77), ('lee2024_figshare', 'estimate_high', 'no_rate', 83), ('lee2024_figshare', 'estimate_low', 'no_rate', 86)]
 - sales a premium schedule fits badly, probably special terms or VAT on the premium (sales, lots; 8+ lots, under 50% round): [(8, 190)]
+- paintings whose size text could not be read (source, status, count): [('getty_goupil', 'implausible', 22), ('getty_goupil', 'unparsed', 57), ('getty_knoedler', 'implausible', 2), ('getty_knoedler', 'unparsed', 45), ('lee2024_figshare', 'implausible', 64), ('lee2024_figshare', 'unparsed', 264)]
 
 ## Tables
 
@@ -345,6 +346,71 @@ The flat rate that turns the most prices round, used when it does so for at leas
 | Los Angeles Modern Auctions | USD | 323 | 25.0% | 71.5% | yes |
 | Wright | USD | 261 | 25.0% | 71.6% | yes |
 | Bloomsbury Auctions | GBP | 226 | 24.0% | 90.7% | yes |
+
+## Sizes
+
+Paintings only. Each source writes sizes its own way (`seeds/dimension_format.csv`): Lee in inches, Goupil in centimetres height first, Knoedler in inches **width first**. `sql/derive/40_artwork.sql` reads them all into centimetres, height and width.
+
+| source_id | unit | first_number | paintings | sized_share | unparsed | implausible | median_height_cm | median_width_cm |
+|---|---|---|---|---|---|---|---|---|
+| getty_goupil | cm | height | 32,056 | 39.3% | 57 | 22 | 45.0 | 49.0 |
+| getty_knoedler | in | width | 29,420 | 39.3% | 45 | 2 | 58.4 | 62.5 |
+| lee2024_figshare | in | height | 19,342 | 96.8% | 264 | 64 | 74.8 | 71.1 |
+
+## Sizes: which way round
+
+Landscapes should come out wider than tall and portraits taller than wide. This is how we know Knoedler writes the width first.
+
+| source_id | subject | paintings | landscape_share | portrait_share |
+|---|---|---|---|---|
+| getty_goupil | paysage | 5,865 | 74.3% | 25.3% |
+| getty_goupil | portrait | 223 | 10.8% | 89.2% |
+| getty_knoedler | landscape | 3,932 | 78.6% | 19.8% |
+| getty_knoedler | portrait | 2,149 | 11.4% | 87.8% |
+
+## Sizes: the same artists in two books
+
+For artists with 10 or more sized paintings in both dealer books, the median long side in Goupil divided by the median in Knoedler, once both are in centimetres. Near 1 means the units are right; had Goupil been inches too, it would be about 2.5.
+
+| source_a | source_b | artists | median_ratio | q25_ratio | q75_ratio |
+|---|---|---|---|---|---|
+| getty_goupil | getty_knoedler | 58 | 0.94 | 0.82 | 1.02 |
+
+## Supports
+
+Read from the dealer books' medium text, for the few works where it is recorded. Lee's materials are an uncoded number.
+
+| object_category | support | artworks |
+|---|---|---|
+| decorative_art | porcelain | 2 |
+| drawing | paper | 2 |
+| drawing | board | 1 |
+| other | copper | 1 |
+| painting | panel | 240 |
+| painting | canvas | 40 |
+| painting | board | 30 |
+| painting | canvas_on_panel | 25 |
+| painting | porcelain | 20 |
+| painting | glass | 4 |
+| painting | copper | 1 |
+| sculpture | porcelain | 2 |
+| sculpture | copper | 1 |
+| work_on_paper | paper | 13 |
+
+## Attributions
+
+Catalogue qualifiers on each event, in categories (`seeds/attribution_map.csv`). No qualifier means the work is given to the named artist in full.
+
+| attribution | goupil | knoedler | lee | examples |
+|---|---|---|---|---|
+| full | 43,385 | 40,033 | 114,283 | peint par |
+| copy | 209 | 41 | 0 | Copy by; copie d'après; copie par; copy after |
+| school | 11 | 87 | 0 | school; school; attributed; école de |
+| attributed | 29 | 48 | 0 | Attributed; attributed; attribué à |
+| collaboration | 41 | 34 | 0 | and Bard, John; and Boudewyns, A.F. (I); and Francken, Frans; and Francken, Frans (II) |
+| uncertain | 69 | 3 | 0 | ?; or Batoni; ou Piazza, C.; possibly by |
+| reattributed | 7 | 2 | 0 | changed from; changé de; re-attributed to Diepenbeeck |
+| follower | 4 | 5 | 0 | follower of; manner of; style of; style |
 
 ## Dates
 

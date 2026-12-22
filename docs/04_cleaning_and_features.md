@@ -9,10 +9,10 @@ Phase 1 stored the data **as recorded**. Phase 2 adds **judgements** on top, suc
 | Step | What | Needs | Status |
 |---|---|---|---|
 | 2.1 | Auction houses: decode names, group renamed companies, mark the big three | Nothing new | ✅ Done |
-| 2.2 | Sizes, supports and attributions: dimensions in cm, canvas/panel/paper, "copy after" / "school of" | Nothing new | Next |
+| 2.2 | Sizes, supports and attributions: dimensions in cm, canvas/panel/paper, "copy after" / "school of" | Nothing new | ✅ Done |
 | 2.3a | Money in US dollars and constant 2025 dollars | JST and FRED (approved and downloaded) | ✅ Done |
 | 2.3b | Fee basis: premium-inclusive prices back to hammer | Published fee schedules | ✅ Done |
-| 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | |
+| 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | Next |
 | 2.5 | `artist_snapshot`: career features as of each sale date, never after | 2.3 | |
 | 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | |
 | 2.7 | Phase 2 quiz | | |
@@ -27,6 +27,61 @@ Lee records 469 auction-house names. Two problems:
 **The rule:** group names only when they are the same company, or that company's own saleroom or joint venture. A house the major later *bought* keeps its own name for sales before the purchase (e.g. *Butterfields* before 2002). Groupings for small houses were added only where the history is clear; an ungrouped small house simply stays its own group.
 
 `house_tier` marks the big three of contemporary art (Christie's, Sotheby's, Phillips). They hold 59% of Lee lots.
+
+## 2.2 Sizes, supports and attributions ✅
+
+Two derived tables, `artwork_physical` and `event_attribution`, built by `sql/derive/40_artwork.sql`. `v_event_value` carries `height_cm`, `width_cm`, `area_cm2`, `orientation`, `shape`, `support` and `attribution`.
+
+### Sizes
+
+Size is one of the strongest price drivers there is: a bigger canvas by the same artist sells for more. Each source writes it its own way, and two of the three ways were not documented anywhere. They're now written down, with the evidence, in `seeds/dimension_format.csv`:
+
+| Source | Written as | Unit | Order | Evidence |
+|---|---|---|---|---|
+| Lee | two columns | inches | height, width | The authors' model table has `size_inchsqr` = height × width for 99.98% of lots. Richter's *Abstraktes Bild* (809-4) is 118.31 × 98.62 in, which is its published 300.5 × 250.5 cm. |
+| Goupil | "54 X 65", "85 1/2 X 59 1/2" | **centimetres** | height × width | Its fractions are halves, quarters, tenths and thirds: of about 3,400, only 2 are in the eighths and sixteenths of an inch ruler. Landscapes come out wider than tall (74%). |
+| Knoedler | "36 1/4 x 28 3/4" | inches | **width × height** | Fractions in quarters, eighths and sixteenths. Read height-first, 79% of its landscapes would be taller than wide and 88% of its portraits wider than tall: clearly backwards. |
+
+**The cross-check on units.** 58 artists have 10 or more sized paintings in *both* dealer books. Read as raw numbers, their Goupil sizes are 2.4 times their Knoedler sizes. With Goupil in centimetres and Knoedler in inches, the ratio is **0.94**. The same painters worked on the same sizes of canvas; only the ruler differed. The build re-runs both checks: it stops if the orientation test or the same-artist ratio (0.8–1.25) fails.
+
+**Your Vermeers come out at their museum sizes.** Knoedler's *La Peseuse de perles* (*Woman Holding a Balance*) reads as 42.9 × 38.1 cm. The [National Gallery of Art](https://www.nga.gov/artworks/1236-woman-holding-balance) gives 42.5 × 38 cm for its stretcher (the painted surface is 39.7 × 35.5 cm; the canvas was extended at some point). *Young Girl with a Flute* reads as 20.0 × 17.8 cm, exactly the [museum's figure](https://www.nga.gov/artworks/1237-girl-flute).
+
+**A rule that is right on average, not row by row.** *Officer and Laughing Girl* comes out 45.7 × 50.8 cm, but the [Frick's canvas](https://en.wikipedia.org/wiki/Officer_and_Laughing_Girl) is 50.5 × 46 cm. That clerk wrote height first. The order holds for 75–85% of each book in every decade from the 1880s to the 1960s, so there is no date at which it switched, and no way to tell which rows are the exceptions. This matters for features: **area does not depend on the order**, so it is reliable; orientation is right for most dealer rows, not all.
+
+**Reading the text.** The first "A x B" pair is used. So "Toile seule 150 X 92#Avec cadre 172 X 112" gives the canvas, not the frame. Decimals ("38.5", "29,5") and fractions ("20 1/2") are read. These are left unread rather than guessed (all counted in a build warning):
+
+- a sculpture's single height ("14 1/4 H")
+- sizes ending "ft." or "f." (feet, or framed?)
+- garbled fractions ("19 4/3", "54 1/1")
+- sizes no painting could have (under 1 cm, over 10 m, or ten times longer than wide; mostly typing slips such as "29 X 451")
+- Lee sizes of 0
+
+Most dealer paintings have no size at all: the books recorded one for 39% of them. Of those, 99% are read.
+
+### Supports
+
+Only the dealer books name the support, for about 360 paintings: mostly Knoedler panels (240), then canvas (40), board (30), canvas laid on panel (25), porcelain (20), glass and copper. That is too few to be a model feature on its own, but panel is a useful flag for Old Masters later. Lee's `materials` is a number with no codebook. It's one of the questions in the email to the authors, and stays a plain category until they answer.
+
+### Attributions
+
+The catalogue qualifier on each event becomes a category (`seeds/attribution_map.csv`), following the cataloguing language in [the project overview](00_project_overview.md) (section 2.5):
+
+| Category | Goupil | Knoedler | Examples |
+|---|---:|---:|---|
+| `full` (no qualifier) | 43,385 | 40,033 | the named artist; "peint par" |
+| `copy` | 209 | 41 | "copie d'après", "copie par", "copy after" |
+| `school` | 11 | 87 | "école de", "school" |
+| `attributed` | 29 | 48 | "attribué à", "attributed" |
+| `collaboration` | 41 | 34 | "et Verboeckhoven": two named painters, e.g. animals added to someone else's landscape |
+| `uncertain` | 69 | 3 | "?", "possibly by", "or Batoni" |
+| `follower` | 4 | 5 | "manner of", "style of", "follower of" |
+| `reattributed` | 7 | 2 | "changed from", "re-attributed to Diepenbeeck" |
+
+Every Lee lot is `full`: Lee has no qualifier field, and a living artist's lot is catalogued under their name.
+
+**Attribution is a judgement made at a date.** Knoedler sold *Young Girl with a Flute* as a Vermeer, so its record is `full`. Today the National Gallery of Art catalogues it as more likely by a studio associate of Vermeer. The database keeps what the dealer said at the time, because that is what the buyer paid for. Using today's attribution to explain a 1920s price would be look-ahead bias. Each qualifier must match exactly one rule, or the build stops, the same as an unmapped currency. A new qualifier such as "atelier de" can't slip through as `full`.
+
+**Why it matters:** a copy after Corot is not a Corot. Phase 3 will keep copies out of the artist's price history and the long-run index, and use the category as a feature elsewhere.
 
 ## 2.3 Money
 
