@@ -12,6 +12,7 @@ expected dollar values can be worked out by hand (see make_macro).
 """
 
 import csv
+import math
 from pathlib import Path
 
 import duckdb
@@ -620,4 +621,153 @@ def test_a_famous_work_in_the_wrong_category_stops_the_build(tmp_path):
 def test_a_photograph_sale_full_of_paintings_stops_the_build(tmp_path):
     lots = [lee_row(200 + i, "A. Artist", f"View {i}", "1", "Photographs") for i in range(100)]
     with pytest.raises(BuildError, match="sales named for one medium"):
+        build_with(tmp_path, lots)
+
+
+# ---------------------------------------------------------------- repeat sales
+
+
+def offer(case_id, title, date, hammer=None, *, artist="Rita Resale", year="1990", genre="1",
+          size=("40", "30"), sale=None, provenance=""):  # fmt: skip
+    """A lot at Christie's New York on `date`, at a hammer price in USD (None: bought in)."""
+    price = [f"{hammer:,}", "USD", "Hammer"] if hammer else ["", "", ""]
+    return [
+        str(case_id), "", str(case_id), artist, title, "", "1950", year, genre, "Christie",
+        "New York", f"Lot {case_id}", str(hammer or "."), sale or f"Sale of {date}", date,
+        date[-4:], *price, "4,000", "6,000", "0", "4", *size, "0", provenance,
+    ]  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def repeat_db(tmp_path_factory):
+    lots = [
+        # Cited: the title was translated, but the provenance names the sale and lot.
+        offer(301, "Le Patron", "May 12, 2002", 100_000),
+        offer(302, "The Boss", "November 9, 2010", 300_000,
+              provenance="Private collection. Anon. sale; Christie&#039;s, New York, "
+                         "12 May 2002, lot 301. Acquired at the above sale."),
+        # Matched by title, with a failed offer in between and sizes rounded differently.
+        offer(311, "Harbour at Dawn", "May 12, 2002", 50_000),
+        offer(312, "Harbour at Dawn", "May 12, 2006", None, size=("39.4", "30.3")),
+        offer(313, "HARBOUR AT DAWN.", "May 12, 2010", 80_000, size=("39.4", "30.3")),
+        # Sister works: twice in one sale, so no two of the three can be told apart.
+        offer(321, "Blue Edition", "May 12, 2002", 5_000),
+        offer(322, "Blue Edition", "May 12, 2008", 6_000),
+        offer(323, "Blue Edition", "May 12, 2008", 7_000),
+        # Back within a year of being sold: probably a sister work too.
+        offer(331, "Quick Flip", "May 12, 2008", 5_000),
+        offer(332, "Quick Flip", "November 9, 2008", 6_000),
+        # The same, except that the first offer failed: the owner tried again.
+        offer(341, "Second Try", "May 12, 2008", None),
+        offer(342, "Second Try", "November 9, 2008", 6_000),
+        # Two impressions of a print: the same details, different objects.
+        offer(351, "Etching", "May 12, 2002", 5_000, genre="4"),
+        offer(352, "Etching", "May 12, 2006", 6_000, genre="4"),
+        # A pair sold together, then split up. Both halves cite the pair.
+        offer(361, "Two Studies", "May 12, 2002", 90_000, size=("20", "20")),
+        *[offer(i, f"Study {i}", "May 12, 2009", 60_000, size=("20", "20"), sale="Split",
+                provenance="Christie's, New York, May 12, 2002, lot 361") for i in (362, 363)],
+        # The same, with the halves sold in different sales. The second doesn't cite the first.
+        offer(365, "Abstract Pair", "May 12, 2002", 90_000, size=("22", "22")),
+        offer(366, "Abstract", "May 12, 2009", 60_000, size=("22", "22"),
+              provenance="Christie's, New York, May 12, 2002, lot 365"),
+        offer(367, "Abstract 2", "May 12, 2011", 70_000, size=("22", "22"),
+              provenance="Christie's, New York, May 12, 2002, lot 365"),
+        # A title that says the lot held several works.
+        offer(368, "Moons (Two Works)", "May 12, 2002", 90_000, size=("24", "24")),
+        offer(369, "Moon", "May 12, 2009", 60_000, size=("24", "24"),
+              provenance="Christie's, New York, May 12, 2002, lot 368"),
+        # A different year: a different work.
+        offer(371, "Garden", "May 12, 2002", 5_000, year="1980"),
+        offer(372, "Garden", "May 12, 2006", 6_000, year="1985"),
+        # "Untitled" is used by five artists, so three matching lots are too many...
+        *[offer(380 + i, "Untitled", "May 12, 2002", 5_000, artist=f"Artist {i}")
+          for i in range(5)],
+        *[offer(386 + i, "Untitled", f"May 12, {2002 + 3 * i}", 5_000, size=("70", "70"))
+          for i in range(3)],
+        # ...but exactly two, with the same size and year, are accepted.
+        offer(391, "Untitled", "May 12, 2002", 5_000, size=("55", "25")),
+        offer(392, "Untitled", "May 12, 2007", 9_000, size=("55", "25")),
+    ]  # fmt: skip
+    result = build_with(tmp_path_factory.mktemp("repeat"), lots)
+    con = duckdb.connect(str(result.db_path), read_only=True)
+    yield con
+    con.close()
+
+
+def link(con, case_id):
+    return one(
+        con,
+        "SELECT object_id, prev_event_id, link_rule FROM artwork_link WHERE event_id = ?",
+        f"lee:{case_id}",
+    )
+
+
+def alone(case_id):
+    return (f"lee:{case_id}", None, None)
+
+
+def test_provenance_links_a_retitled_painting(repeat_db):
+    assert link(repeat_db, 302) == ("lee:301", "lee:301", "citation")
+
+
+def test_same_title_year_and_size_is_one_painting(repeat_db):
+    assert link(repeat_db, 312) == ("lee:311", "lee:311", "title")
+    assert link(repeat_db, 313) == ("lee:311", "lee:312", "title")
+
+
+def test_series_and_editions_are_left_unlinked(repeat_db):
+    for case_id in (321, 322, 323, 331, 332, 351, 352, 371, 372, 386, 387, 388):
+        assert link(repeat_db, case_id) == alone(case_id), case_id
+
+
+def test_a_quick_return_after_a_failed_sale_is_the_same_painting(repeat_db):
+    assert link(repeat_db, 342) == ("lee:341", "lee:341", "title")
+
+
+def test_two_untitled_works_match_only_as_a_pair(repeat_db):
+    assert link(repeat_db, 392) == ("lee:391", "lee:391", "weak_title")
+
+
+def test_parts_of_a_broken_set_are_not_the_set(repeat_db):
+    for case_id in (362, 363, 366, 367, 369):
+        assert link(repeat_db, case_id) == alone(case_id), case_id
+    found = one(
+        repeat_db,
+        "SELECT found_event_id, is_part_of_set, matched_event_id FROM cited_sale "
+        "WHERE event_id = 'lee:362'",
+    )
+    assert found == ("lee:361", True, None)
+
+
+def test_repeat_sale_return_is_real_and_skips_failed_offers(repeat_db):
+    row = one(
+        repeat_db,
+        "SELECT first_event_id, failed_offers_between, round(years_held, 2), real_log_return "
+        "FROM repeat_sale WHERE second_event_id = 'lee:313'",
+    )
+    # 50,000 to 80,000 in money; the stand-in price index went from 188 to 204.
+    growth = math.log(80_000 / 50_000 * fred_cpi(2002) / fred_cpi(2010))
+    assert row == ("lee:311", 1, 8.0, pytest.approx(growth))
+
+
+def test_every_offering_of_an_object_shares_its_object_id(repeat_db):
+    rows = repeat_db.execute(
+        "SELECT event_id FROM v_event_value WHERE object_id = 'lee:311' ORDER BY event_date"
+    ).fetchall()
+    assert rows == [("lee:311",), ("lee:312",), ("lee:313",)]
+
+
+def test_matching_that_provenance_contradicts_stops_the_build(tmp_path):
+    """50 paintings whose sister work, not the painting itself, sold in between."""
+    lots = []
+    for i in range(50):
+        first, title = 1000 + 3 * i, f"Mural Number {chr(65 + i % 26)}{i}"
+        lots += [
+            offer(first, title, "May 12, 2000", 5_000),
+            offer(first + 1, title, "May 12, 2005", 6_000),
+            offer(first + 2, title, "May 12, 2010", 7_000,
+                  provenance=f"Christie's, New York, 12 May 2000, lot {first}"),
+        ]  # fmt: skip
+    with pytest.raises(BuildError, match="provenance contradicts"):
         build_with(tmp_path, lots)

@@ -16,9 +16,9 @@ What it does, in order:
    dropped or guessed silently.
 5. Assembles the core tables (sql/90_assemble.sql) and runs integrity checks.
 6. Derives the Phase 2 tables (sql/derive/*.sql), such as cleaned auction-house
-   names, dollar values and hammer prices, and checks them. The core tables keep
-   the facts as recorded; derived tables hold the judgements, each with its rule in
-   a seed file or SQL comment.
+   names, dollar values, hammer prices and repeat sales, and checks them. The core
+   tables keep the facts as recorded; derived tables hold the judgements, each with
+   its rule in a seed file or SQL comment.
 7. Writes reports/db_build_summary.md (aggregates only, safe to commit).
 
 The database is built in a temporary file and only replaces
@@ -343,6 +343,16 @@ DERIVED_CHECKS = {
         JOIN per_artist b ON a.artist_id = b.artist_id AND a.source_id < b.source_id
         GROUP BY ALL
         HAVING count(*) >= 20 AND median(a.long_side / b.long_side) NOT BETWEEN 0.8 AND 1.25""",
+    "one object offered twice in the same sale (check 50_repeat.sql)": """
+        SELECT k.object_id, e.sale_id, count(*) AS lots
+        FROM artwork_link k JOIN event e USING (event_id)
+        GROUP BY ALL HAVING count(*) > 1""",
+    "repeat-sale matching that the lots' own provenance contradicts (under 90% agreement, "
+    "50+ lots)": """
+        SELECT sum(agree) AS agree, sum(contradict) AS contradict,
+               sum(agree) / sum(agree + contradict) AS agree_share
+        FROM repeat_match_grade
+        HAVING sum(agree + contradict) >= 50 AND agree_share < 0.9""",
     "default premium rate more than 2.5 points from the median rate fitted for houses": """
         SELECT s.rate_1 AS default_rate, median(f.rate) AS median_fitted_rate
         FROM premium_schedule s CROSS JOIN premium_rate_fit f
@@ -727,6 +737,86 @@ REPORT_SECTIONS = [
         GROUP BY ALL""",
     ),
     (
+        "Repeat sales: what the provenance cites",
+        "A Lee lot's provenance often names an earlier auction by date and lot number. This is "
+        "how many of those we find in the data, by the kind of object. Lots from a set that was "
+        "later broken up are found but not linked.",
+        """
+        SELECT a.object_category, count(DISTINCT c.event_id) AS lots_citing_a_sale,
+               count(*) AS citations,
+               avg((c.found_event_id IS NOT NULL)::INTEGER) AS found_share,
+               count(*) FILTER (WHERE c.is_part_of_set) AS parts_of_sets
+        FROM cited_sale c JOIN event e USING (event_id) JOIN artwork a USING (artwork_id)
+        GROUP BY ALL ORDER BY citations DESC""",
+    ),
+    (
+        "Repeat sales: matching graded by provenance",
+        "Matching (same artist, title, year and size) is run without the citations, then "
+        "compared with them. *agree*: it picks the sale the provenance names as the last one. "
+        "*contradict*: it picks a later sale the provenance doesn't mention. *older*: it only "
+        "finds an earlier one.",
+        """
+        SELECT rule, agree, contradict, older,
+               agree / (agree + contradict) AS agree_share,
+               lots_citing_a_known_sale
+        FROM repeat_match_grade ORDER BY agree DESC""",
+    ),
+    (
+        "Repeat sales: the result",
+        "Links by their strongest evidence (`artwork_link`), and the holding periods with a "
+        "price at both ends (`repeat_sale`). Real returns are on hammer prices in 2025 dollars, "
+        "for periods of a year or more.",
+        """
+        SELECT a.object_category, k.link_rule, count(*) AS linked_lots,
+               count(r.second_event_id) AS priced_pairs,
+               median(r.years_held) AS median_years_held,
+               median(exp(r.real_log_return / r.years_held) - 1)
+                   FILTER (WHERE r.years_held >= 1) AS median_real_annual_rate
+        FROM artwork_link k
+        JOIN event e USING (event_id)
+        JOIN artwork a USING (artwork_id)
+        LEFT JOIN repeat_sale r ON r.second_event_id = k.event_id
+        WHERE k.prev_event_id IS NOT NULL
+        GROUP BY ALL HAVING count(*) >= 20 ORDER BY 1, 3 DESC""",
+    ),
+    (
+        "Repeat sales: a test on prices",
+        "Prices are never used to make a match, so they can test one. Spread of the log price "
+        "change over 1 to 6 years for paintings (interquartile range ÷ 1.349, which a few "
+        "extremes can't distort). A true repeat holds the object constant, so its spread should "
+        "be well below that of two different works by one artist, of the same size and year.",
+        """
+        WITH sold AS (
+            SELECT e.event_id, e.source_row, e.artist_id, e.event_date, a.year_created,
+                   p.area_cm2, k.object_id,
+                   m.amount_usd_2025 * h.hammer / h.price AS usd
+            FROM event e
+            JOIN artwork a USING (artwork_id)
+            JOIN artwork_physical p USING (artwork_id)
+            JOIN artwork_link k USING (event_id)
+            JOIN hammer_price h USING (event_id)
+            JOIN amount_value m ON m.event_id = e.event_id AND m.amount_type = 'price'
+            WHERE a.object_category = 'painting' AND m.amount_usd_2025 * h.hammer > 0
+        ),
+        change AS (
+            SELECT CASE r.link_rule WHEN 'citation' THEN '1. repeats named in provenance'
+                                    ELSE '2. repeats found by matching' END AS pairs,
+                   r.real_log_return AS x, r.years_held AS years
+            FROM repeat_sale r JOIN sold s ON s.event_id = r.second_event_id
+            UNION ALL
+            SELECT '3. different works, same artist, size and year', ln(b.usd / a.usd),
+                   date_diff('day', a.event_date, b.event_date) / 365.25
+            FROM sold a
+            JOIN sold b ON a.artist_id = b.artist_id AND a.event_date < b.event_date
+                       AND a.year_created = b.year_created AND a.object_id <> b.object_id
+                       AND abs(a.area_cm2 / b.area_cm2 - 1) < 0.05
+        )
+        SELECT pairs, count(*) AS n,
+               (quantile_cont(x, 0.75) - quantile_cont(x, 0.25)) / 1.349 AS spread_ratio
+        FROM change WHERE years BETWEEN 1 AND 6
+        GROUP BY ALL ORDER BY 1""",
+    ),
+    (
         "Supports",
         "Read from the dealer books' medium text, for the few works where it is recorded. "
         "Lee's materials are an uncoded number.",
@@ -785,7 +875,10 @@ def write_report(con: duckdb.DuckDBPyConnection, result: BuildResult, path: Path
         "every premium schedule turns at least 80% of its prices back into round hammers; "
         "every attribution qualifier matches exactly one rule; dealer landscapes come out "
         "wider than tall and portraits taller than wide; the same artists' paintings are the "
-        "same size in both dealer books.",
+        "same size in both dealer books; no object is offered twice in one sale; the repeat-sale "
+        "matching agrees with the lots' own provenance at least 90% of the time; nine well-known "
+        "works are in the right category, and photograph and print sales hold at least 80% of "
+        "them.",
         "",
     ]
     if result.warnings:

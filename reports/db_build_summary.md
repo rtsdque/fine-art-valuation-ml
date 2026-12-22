@@ -4,7 +4,7 @@
 
 ## Checks
 
-Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers; every attribution qualifier matches exactly one rule; dealer landscapes come out wider than tall and portraits taller than wide; the same artists' paintings are the same size in both dealer books.
+Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers; every attribution qualifier matches exactly one rule; dealer landscapes come out wider than tall and portraits taller than wide; the same artists' paintings are the same size in both dealer books; no object is offered twice in one sale; the repeat-sale matching agrees with the lots' own provenance at least 90% of the time; nine well-known works are in the right category, and photograph and print sales hold at least 80% of them.
 
 **Warnings** (expected; handled in Phase 2):
 
@@ -376,6 +376,57 @@ For artists with 10 or more sized paintings in both dealer books, the median lon
 |---|---|---|---|---|---|
 | getty_goupil | getty_knoedler | 58 | 0.94 | 0.82 | 1.02 |
 
+## Repeat sales: what the provenance cites
+
+A Lee lot's provenance often names an earlier auction by date and lot number. This is how many of those we find in the data, by the kind of object. Lots from a set that was later broken up are found but not linked.
+
+| object_category | lots_citing_a_sale | citations | found_share | parts_of_sets |
+|---|---|---|---|---|
+| painting | 1,230 | 1,346 | 88.4% | 3 |
+| photograph | 638 | 666 | 75.8% | 16 |
+| work_on_paper | 417 | 446 | 80.3% | 3 |
+| sculpture | 413 | 441 | 85.5% | 0 |
+| print | 63 | 65 | 64.6% | 2 |
+| decorative_art | 7 | 8 | 25.0% | 0 |
+
+## Repeat sales: matching graded by provenance
+
+Matching (same artist, title, year and size) is run without the citations, then compared with them. *agree*: it picks the sale the provenance names as the last one. *contradict*: it picks a later sale the provenance doesn't mention. *older*: it only finds an earlier one.
+
+| rule | agree | contradict | older | agree_share | lots_citing_a_known_sale |
+|---|---|---|---|---|---|
+| title | 536 | 9 | 9 | 98.3% | 1,425 |
+| similar or weak title | 128 | 4 | 5 | 97.0% | 1,425 |
+
+## Repeat sales: the result
+
+Links by their strongest evidence (`artwork_link`), and the holding periods with a price at both ends (`repeat_sale`). Real returns are on hammer prices in 2025 dollars, for periods of a year or more.
+
+| object_category | link_rule | linked_lots | priced_pairs | median_years_held | median_real_annual_rate |
+|---|---|---|---|---|---|
+| painting | title | 1,478 | 811 | 6.0 | 4.1% |
+| painting | citation | 1,094 | 828 | 6.5 | 5.5% |
+| painting | weak_title | 336 | 204 | 4.0 | 4.1% |
+| painting | similar_title | 196 | 117 | 6.9 | 3.0% |
+| painting | chain | 57 | 55 | 5.3 | 14.4% |
+| photograph | citation | 475 | 318 | 5.5 | -1.7% |
+| print | citation | 39 | 33 | 5.4 | 2.4% |
+| sculpture | citation | 351 | 257 | 5.5 | 2.3% |
+| work_on_paper | title | 902 | 389 | 5.4 | 1.4% |
+| work_on_paper | weak_title | 339 | 174 | 4.6 | 2.6% |
+| work_on_paper | citation | 336 | 239 | 6.7 | 2.3% |
+| work_on_paper | similar_title | 166 | 111 | 5.5 | 2.0% |
+
+## Repeat sales: a test on prices
+
+Prices are never used to make a match, so they can test one. Spread of the log price change over 1 to 6 years for paintings (interquartile range ÷ 1.349, which a few extremes can't distort). A true repeat holds the object constant, so its spread should be well below that of two different works by one artist, of the same size and year.
+
+| pairs | n | spread_ratio |
+|---|---|---|
+| 1. repeats named in provenance | 366 | 0.60 |
+| 2. repeats found by matching | 611 | 0.65 |
+| 3. different works, same artist, size and year | 9,635 | 0.79 |
+
 ## Supports
 
 Read from the dealer books' medium text, for the few works where it is recorded. Lee's materials are an uncoded number.
@@ -409,8 +460,8 @@ Catalogue qualifiers on each event, in categories (`seeds/attribution_map.csv`).
 | attributed | 29 | 48 | 0 | Attributed; attributed; attribué à |
 | collaboration | 41 | 34 | 0 | and Bard, John; and Boudewyns, A.F. (I); and Francken, Frans; and Francken, Frans (II) |
 | uncertain | 69 | 3 | 0 | ?; or Batoni; ou Piazza, C.; possibly by |
-| reattributed | 7 | 2 | 0 | changed from; changé de; re-attributed to Diepenbeeck |
 | follower | 4 | 5 | 0 | follower of; manner of; style of; style |
+| reattributed | 7 | 2 | 0 | changed from; changé de; re-attributed to Diepenbeeck |
 
 ## Dates
 

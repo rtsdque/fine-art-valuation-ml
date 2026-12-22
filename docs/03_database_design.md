@@ -101,7 +101,7 @@ In finance terms, **the artwork is the security and the event is the trade.** Yo
 
 This matters for three of our four models:
 
-- **Repeat sales (Model C):** the same painting sold twice is the purest price signal there is, because the object is held constant. That only works if both sales point to the same `artwork_id`. In the dealer books this already happens: 7,870 Goupil and 6,422 Knoedler objects appear more than once. Linking repeat sales in the Lee data is a Phase 2 task.
+- **Repeat sales (Model C):** the same painting sold twice is the purest price signal there is, because the object is held constant. That only works if both sales point to the same `artwork_id`. In the dealer books this already happens: 7,870 Goupil and 6,422 Knoedler objects appear more than once. Phase 2.4 links the Lee data's repeat sales (see [the write-up](04_cleaning_and_features.md#24-repeat-sales-)).
 - **Freshness and "burned" lots:** whether a work has been offered recently, and failed, is a known price driver. You can only compute it if the work's history is attached to one ID.
 - **Attribution changes:** the *artist* is stored on the event as well, because attribution is a judgement made at each sale. Knoedler stock number 12021 was entered as a **François Clouet** in 1910, went unsold, came back into stock as a **Corneille de Lyon**, and sold for $6,000 in 1912. The database keeps both. 115 Knoedler objects changed name like this, from reattributions or spelling variants.
 

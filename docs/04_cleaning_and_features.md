@@ -12,7 +12,7 @@ Phase 1 stored the data **as recorded**. Phase 2 adds **judgements** on top, suc
 | 2.2 | Sizes, supports and attributions: dimensions in cm, canvas/panel/paper, "copy after" / "school of" | Nothing new | ✅ Done |
 | 2.3a | Money in US dollars and constant 2025 dollars | JST and FRED (approved and downloaded) | ✅ Done |
 | 2.3b | Fee basis: premium-inclusive prices back to hammer | Published fee schedules | ✅ Done |
-| 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | Next |
+| 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | ✅ Done |
 | 2.5 | `artist_snapshot`: career features as of each sale date, never after | 2.3 | |
 | 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | |
 | 2.7 | Phase 2 quiz | | |
@@ -67,7 +67,7 @@ Size is one of the strongest price drivers there is: a bigger canvas by the same
 
 | Source | Written as | Unit | Order | Evidence |
 |---|---|---|---|---|
-| Lee | two columns | inches | height, width | The authors' model table has `size_inchsqr` = height × width for 99.98% of lots. Richter's *Abstraktes Bild* (809-4) is 118.31 × 98.62 in, which is its published 300.5 × 250.5 cm. |
+| Lee | two columns | inches | height, width | The authors' model table has `size_inchsqr` = height × width for 99.98% of lots. Richter's *Abstraktes Bild* ([catalogue raisonné 599](https://www.gerhard-richter.com/en/art/paintings/abstracts/abstracts-19851989-30/abstract-painting-6628)) is 118.31 × 98.62 in, which is its published 300 × 250 cm. *(First published here as no. 809-4, a different painting.)* |
 | Goupil | "54 X 65", "85 1/2 X 59 1/2" | **centimetres** | height × width | Its fractions are halves, quarters, tenths and thirds: of about 3,400, only 2 are in the eighths and sixteenths of an inch ruler. Landscapes come out wider than tall (74%). |
 | Knoedler | "36 1/4 x 28 3/4" | inches | **width × height** | Fractions in quarters, eighths and sixteenths. Read height-first, 79% of its landscapes would be taller than wide and 88% of its portraits wider than tall: clearly backwards. |
 
@@ -191,9 +191,70 @@ The table `hammer_price` puts every Lee price on the hammer basis and records wh
 
 **Check against the estimates.** Estimates are set on the hammer basis. For scheduled lots, the median price is 1.41 times the low estimate before conversion and 1.14 times after: back in line with the lots Lee recorded at hammer (1.20 times).
 
-## 2.4 Repeat sales (planned)
+## 2.4 Repeat sales ✅
 
-The same painting sold twice is the purest price signal, because the object is held constant. The Lee data has no work ID, so a match will need the same artist, a near-identical title, the same size within a small tolerance, and the same creation year where known. Ambiguous matches are left unlinked rather than guessed.
+The same painting sold twice is the purest price signal there is, because the object is held constant. It's the art market's version of a matched-pair trade: whatever changed, it wasn't the painting. Lee has no artwork ID, so the pairs have to be found.
+
+**Result: 2,015 holding periods for 1,876 paintings**, each with a hammer price at both ends, plus 922 for works on paper. 18% of Lee's painting lots belong to a painting offered more than once. They're built by `sql/derive/50_repeat.sql` into `artwork_link` (which object each lot is) and `repeat_sale` (one row per holding period). `v_event_value` gains `object_id`.
+
+### Two kinds of evidence
+
+**1. Provenance.** Catalogues often name a lot's last auction: "Anon. sale; Sotheby's, New York, 16 May 2007, lot 271". Artist, date and lot number point to exactly one lot. Of the sales that paintings' provenance cites, **88% are in our data**. This finds pairs no title match could, because titles get translated: *Le patron* became *The boss*, and *Tree* became *Baum mit Panzer*.
+
+**2. Matching.** Same artist, title and year, with height and width within one inch (older sizes were rounded to the inch). It runs only on paintings and works on paper. Two impressions of a print would match perfectly and still be two objects.
+
+### The trap: sister works
+
+Artists make series. Many works can share a title, a year and a size, and matching would "resell" one painting again and again. So a matched group is thrown out if it does something one object can't:
+
+- **It appears twice in one sale.**
+- **It comes back within a year of being sold.** Documented repeats almost never do (about 1%); series do it constantly. A quick return after a *failed* sale is fine: the owner is trying again.
+- **An undistinctive title matches more than two lots.** That means a title used by five or more artists ("Untitled"), or by one artist for five or more different works ("Abstraktes Bild").
+
+Whatever fails stays unlinked. A missed pair costs a little data; a false pair puts a made-up return into the index.
+
+**Prices are never used to decide a match.** Rejecting pairs because "that price jump looks wrong" would delete the big winners and losers, which are exactly what the index should measure.
+
+### How good are the matches?
+
+**Test 1: grade them against the provenance.** Matching runs without seeing the citations. Then, where a lot names its last sale, does matching pick the same one?
+
+| Rule | Agrees | Contradicts | Agreement |
+|---|---:|---:|---:|
+| Same distinctive title | 536 | 9 | **98%** |
+| Similar or undistinctive title | 128 | 4 | **97%** |
+
+The build stops if agreement falls below 90%. Matching alone finds just under half of the documented pairs, so the two kinds of evidence complement each other.
+
+**Test 2: check them against prices.** Since prices weren't used, they can test the result. This is the spread of price changes over 1 to 6 years:
+
+| Pairs of paintings | Spread (log points) |
+|---|---:|
+| Repeats named in provenance | 0.60 |
+| Repeats found by matching | 0.65 |
+| Different works: same artist, size and year | 0.79 |
+
+Matched pairs behave much more like documented repeats than like sister works. They aren't identical, so **a minority of the matches may still be sister works**. The 98% is measured only where provenance exists, which is mostly at the big houses. Every link keeps its `link_rule`, so Phase 3 can build the index twice, once on documented pairs only, and see whether the answer changes.
+
+### Broken sets: Eric Clapton's Richters
+
+The first results had one Richter gaining 20% a year from 2001 to 2012, then losing 38% in a year. Neither happened. In 2001 Eric Clapton [bought three *Abstraktes Bild* canvases as one lot](https://www.bloomberg.com/news/articles/2012-09-13/clapton-to-sell-richter-for-20-million-20-times-price) for $3.4M. He sold one in 2012 and [another in 2013](https://en.wikipedia.org/wiki/Abstraktes_Bild_%28809-1%29). Both cite the 2001 lot truthfully, but comparing the price of three paintings with the price of one is like computing a return across a stock split without adjusting for it.
+
+A cited lot now counts as a broken set, and is left unlinked, if two lots of one sale both cite it, if two differently titled lots cite it and the second doesn't mention that the first was sold, or if its own title says it held several works. That covers 13 sets. One gap remains: a set with no such title, from which only one part ever came back, looks like an ordinary resale.
+
+### Reading the returns
+
+The headline example is real. Richter's *Abstraktes Bild* (599) hammered at $550,000 in 1999 and £27M in 2015: **28.6% a year after inflation, for almost 16 years**.
+
+It isn't typical. The median painting gained **4.7% a year in real terms, and 34% of resales lost money**. Even that flatters the market:
+
+- **Winners get resold.** Owners tend to sell what has gone up, and an artist whose market collapsed can't get a lot accepted. This is survivorship bias. Phase 3 compares this index with a hedonic one to size it.
+- **Fees aren't in it.** Hammer to hammer measures the *market*. An investor also paid the buyer's premium going in and a seller's commission coming out.
+- **Failed attempts are recorded, not averaged in.** `failed_offers_between` counts the times a painting was offered and didn't sell between two sales.
+
+### A side finding: categories aren't perfect
+
+Among repeat sales documented by provenance that involve a painting, about 10% call the same object a painting at one sale and something else, usually a work on paper, at the other. That gives a rough error rate for the category field, which the painting filter depends on.
 
 ## 2.5 `artist_snapshot` (planned)
 
