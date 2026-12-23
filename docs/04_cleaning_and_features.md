@@ -15,7 +15,7 @@ Phase 1 stored the data **as recorded**. Phase 2 adds **judgements** on top, suc
 | 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | ✅ Done |
 | 2.5 | `artist_snapshot`: each artist's track record as of each sale, never after | 2.3 | ✅ Done |
 | 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | ✅ Done |
-| 2.7 | Phase 2 quiz | | Next |
+| 2.7 | [Phase 2 quiz](../learning/phase_02_quiz.md) | | Questions ready |
 
 ## 2.1 Auction houses ✅
 
@@ -163,11 +163,12 @@ The table `hammer_price` puts every Lee price on the hammer basis and records wh
 
 | Method | Lots | Rule |
 |---|---:|---|
-| `recorded` | 51,437 | Lee recorded the hammer price itself (everything before late 2006) |
+| `recorded` | 51,378 | Lee recorded the hammer price itself (everything before late 2006) |
 | `schedule` | 29,559 | The house's fee schedule for that currency and date (`seeds/premium_schedule.csv`) |
-| `house_rate` | 5,074 | A house with no schedule: a flat rate fitted from its own prices (below) |
-| `default_rate` | 6,338 | Everything else: 25% |
+| `house_rate` | 5,067 | A house with no schedule: a flat rate fitted from its own prices (below) |
+| `default_rate` | 6,332 | Everything else: 25% |
 | `no_premium` | 389 | Sales that charged no premium, mostly charity auctions |
+| `unusable` | 72 | Sales recorded in the wrong units, found in [2.6](#26-model-ready-tables-): no hammer price |
 
 **Turning a price back into a hammer.** The big houses charge the premium in tiers. Christie's New York from June 2008: 25% of the hammer up to $50,000, 20% of the part up to $1m, 12% above. So a $50,000 hammer costs $62,500, and a $1m hammer costs $1,202,500. A price of $1,082,500 falls between the two, in the 20% tier, so the hammer is $50,000 + ($1,082,500 − $62,500) ÷ 1.2 = **$900,000**.
 
@@ -183,7 +184,7 @@ The table `hammer_price` puts every Lee price on the hammer basis and records wh
   - Before September 2007 the premium was 20% up to $500,000 at Christie's and $200,000 at Phillips, 12% above.
 - **Validation.** Every sale near every change date agrees with the seed, except two Phillips benefit sales that no schedule fits. The top lots match published results. For example, Richter's *Abstraktes Bild* (Sotheby's London, February 2015) sold for £30,389,000, and we recover the published £27,000,000 hammer.
 
-**Houses with no schedule.** The same test fits one flat rate per house and currency, trying every rate from 0% to 35% in half-point steps. The best rate is used if it makes at least half of at least 30 prices round; a wrong rate manages about one in five. 27 house–currency pairs qualify (5,074 lots), almost all at 24–25%. The rest (6,338 lots) get the default 25%, which is the median of the fitted rates. The build checks that the default stays within 2.5 points of that median. For these lots the hammer is an estimate, good to a few percent: many European houses add VAT to the premium, which a flat rate can't follow.
+**Houses with no schedule.** The same test fits one flat rate per house and currency, trying every rate from 0% to 35% in half-point steps. The best rate is used if it makes at least half of at least 30 prices round; a wrong rate manages about one in five. 27 house–currency pairs qualify (5,067 lots), almost all at 24–25%. The rest (6,332 lots) get the default 25%, which is the median of the fitted rates. The build checks that the default stays within 2.5 points of that median. For these lots the hammer is an estimate, good to a few percent: many European houses add VAT to the premium, which a flat rate can't follow.
 
 **Sales that charged no premium.** 17 sales (389 lots) were recorded "with premium", but their prices are already round. Most are benefit auctions (for the Guggenheim, MOCA, the New Museum, Artists for Haiti), where the buyer pays no premium. The price is the hammer.
 
@@ -246,7 +247,7 @@ A cited lot now counts as a broken set, and is left unlinked, if two lots of one
 
 The headline example is real. Richter's *Abstraktes Bild* (599) hammered at $550,000 in 1999 and £27M in 2015: **28.6% a year after inflation, for almost 16 years**.
 
-It isn't typical. The median painting gained **4.7% a year in real terms, and 34% of resales lost money**. Even that flatters the market:
+It isn't typical. The median painting gained **4.7% a year in real terms, and 34% of resales lost money** (held for a year or more). Even that flatters the market:
 
 - **Winners get resold.** Owners tend to sell what has gone up, and an artist whose market collapsed can't get a lot accepted. This is survivorship bias. Phase 3 compares this index with a hedonic one to size it.
 - **Fees aren't in it.** Hammer to hammer measures the *market*. An investor also paid the buyer's premium going in and a seller's commission coming out.
