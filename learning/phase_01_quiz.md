@@ -184,7 +184,7 @@ Checks you could run on *our* data:
 *What was missing:* the direction of the bias, where it's worst, and how Model B corrects it.
 
 - **Direction: upward.** A lot sells only if someone bids at least the reserve (set at or below the low estimate). Bought-in lots are the ones nobody valued that highly. Drop them, and the training data keeps only the high side of each segment. Model A then overstates what a typical work would fetch.
-- **Where it's worst:** wherever buy-ins are common. That means smaller houses (39% unsold from 2008, against 21% at Christie's), weak years (32.5% of Lee paintings in 2009), aggressive estimates, and thinly traded artists. For a blue-chip evening-sale lot, the bias is small.
+- **Where it's worst:** wherever buy-ins are common. That means smaller houses (39% unsold from 2008, against 21% at Christie's), weak years (28.8% of Lee paintings in 2009, against 24.4% in 2011; *corrected in Phase 2, when we found Lee's genre codes were mislabelled*), aggressive estimates, and thinly traded artists. For a blue-chip evening-sale lot, the bias is small.
 - **How Model B helps:**
   - **Expected proceeds:** P(sells) × expected price if it sells. That's what a consignor should actually expect.
   - **Heckman correction:** Model B's probability becomes an extra input to Model A, correcting its average for the missing losers (Phase 5).

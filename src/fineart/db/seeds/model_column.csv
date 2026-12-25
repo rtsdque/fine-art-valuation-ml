@@ -1,0 +1,52 @@
+column_name,role,column_group,model_a,model_b,description
+event_id,id,identity,yes,yes,The lot
+artist_id,id,identity,yes,yes,"The artist. Not a plain feature: use it to group lots, or for artist effects learned from training rows only"
+artist_name,id,identity,yes,yes,The artist's name
+title,id,identity,yes,yes,The title as catalogued
+object_id,id,identity,yes,yes,The same for every offering of one painting
+sale_id,id,identity,yes,yes,"The sale: house, name and date. Lots in one sale are not independent"
+event_date,id,identity,yes,yes,The date of the sale
+event_year,id,identity,yes,yes,"The year of the sale. Not a feature: a model has never seen a future year, and it encodes changes in what was recorded"
+split,id,identity,yes,yes,"train (to 2012), validation (2013) or test (2014 on)"
+height_cm,feature,work,yes,yes,Height
+width_cm,feature,work,yes,yes,Width
+area_cm2,feature,work,yes,yes,Height x width
+orientation,feature,work,yes,yes,"portrait, landscape or square"
+shape,feature,work,yes,yes,"rectangle, circle or oval"
+medium_code,feature,work,yes,yes,Lee's materials code. No codebook; 4 looks like oil and 6 like acrylic
+is_several_works,feature,work,yes,yes,The title says the lot is more than one work
+is_untitled,feature,work,yes,yes,"Untitled, in five languages"
+year_created,feature,work,yes,yes,The year the work was made
+work_age,feature,work,yes,yes,Years between making and sale
+artist_age_when_made,feature,work,yes,yes,"The artist's age when it was made. Blank if under 12, which is a data error"
+artist_nationality,feature,artist,yes,yes,As recorded by Lee
+artist_age,feature,artist,yes,yes,The artist's age at the sale
+years_since_first_lot,feature,artist,yes,yes,Years since the artist's first auction lot in any medium
+prior_lots,feature,artist,yes,yes,The artist's earlier lots in any medium
+prior_lots_same_kind,feature,artist,yes,yes,The artist's earlier paintings offered
+days_since_last_lot,feature,artist,yes,yes,Days since the artist's last painting was offered
+prices_5y,feature,artist,yes,yes,Priced paintings by the artist in the last five years: how far to trust the medians
+median_hammer_5y,feature,artist,yes,yes,Their median hammer price in 2025 dollars
+max_hammer_5y,feature,artist,yes,yes,Their highest
+median_hammer_per_cm2_5y,feature,artist,yes,yes,Their median price per square centimetre
+offered_5y,feature,artist,yes,yes,Paintings offered in sales whose failures were recorded
+bought_in_share_5y,feature,artist,yes,yes,The share of those that failed
+times_offered_before,feature,history,yes,yes,Earlier offerings of this same painting that we can link
+years_since_last_offered,feature,history,yes,yes,Years since the last one: freshness to the market
+last_offer_failed,feature,history,yes,yes,Whether the last one failed to sell
+last_hammer_usd_2025,feature,history,yes,yes,The last hammer price of this painting
+market_level_1y,feature,market,yes,yes,Median over all paintings sold in the last year of log(price / artist's five-year median). Above 0 means a rising market
+market_bought_in_share_1y,feature,market,yes,yes,The share of all paintings that failed in the last year
+house_group,feature,sale,yes,yes,The auction company
+house_tier,feature,sale,yes,yes,"major (Christie's, Sotheby's, Phillips) or other"
+sale_currency,feature,sale,yes,yes,The currency the sale was held in
+sale_type,feature,sale,yes,yes,"evening, day, part_one, part_two, online or other, from the sale's name. Choosing the evening sale is the house's judgement of the work"
+sale_month,feature,sale,yes,yes,Month of the sale
+estimate_low_usd_2025,feature,estimate,yes,yes,The house's low estimate
+estimate_high_usd_2025,feature,estimate,yes,yes,The house's high estimate
+estimate_mid_usd_2025,feature,estimate,yes,yes,The geometric middle of the two
+estimate_vs_artist,feature,estimate,yes,yes,log(middle estimate / artist's median): how ambitious the estimate is
+hammer_method,note,outcome,yes,no,How the hammer price was worked out. Known only after the sale
+hammer_price_usd_2025,target,outcome,yes,no,The hammer price in 2025 dollars
+log_hammer,target,outcome,yes,no,Its natural log: what Model A predicts
+sold,target,outcome,no,yes,Whether the lot sold: what Model B predicts

@@ -103,6 +103,47 @@ SOURCES: tuple[Source, ...] = (
         files=(RemoteFile("knoedler.csv", f"{GETTY_S3}/knoedler/knoedler.csv"),),
     ),
     Source(
+        key="jst_macrohistory",
+        title="Jorda-Schularick-Taylor Macrohistory Database, release 6 (18 countries, 1870-2020)",
+        licence="CC BY-NC-SA 4.0",
+        citation=(
+            "Jorda, O., Schularick, M. and Taylor, A. M. (2017). Macrofinancial History and the "
+            "New Business Cycle Facts. NBER Macroeconomics Annual 2016, vol. 31. Data: "
+            "Macrohistory Database, release 6, https://www.macrohistory.net/database/ "
+            "(accessed 21 December 2026)."
+        ),
+        landing_page="https://www.macrohistory.net/database/",
+        wing="enrichment",
+        stage="phase2",
+        files=(
+            RemoteFile(
+                "JSTdatasetR6.xlsx",
+                "https://www.macrohistory.net/app/download/9834512569/JSTdatasetR6.xlsx",
+            ),
+        ),
+    ),
+    Source(
+        key="fred_cpi",
+        title="US consumer price index (CPI-U, all items, not seasonally adjusted), 1913-2025",
+        licence="Public domain (US Bureau of Labor Statistics data, via FRED)",
+        citation=(
+            "U.S. Bureau of Labor Statistics, Consumer Price Index for All Urban Consumers: All "
+            "Items in U.S. City Average [CPIAUCNS], retrieved from FRED, Federal Reserve Bank of "
+            "St. Louis. https://fred.stlouisfed.org/series/CPIAUCNS"
+        ),
+        landing_page="https://fred.stlouisfed.org/series/CPIAUCNS",
+        wing="enrichment",
+        stage="phase2",
+        # The date range is fixed in the URL so the file doesn't change as new months are added.
+        files=(
+            RemoteFile(
+                "CPIAUCNS.csv",
+                "https://fred.stlouisfed.org/graph/fredgraph.csv"
+                "?id=CPIAUCNS&cosd=1913-01-01&coed=2025-12-01",
+            ),
+        ),
+    ),
+    Source(
         key="getty_sales_catalogs",
         title="Getty Provenance Index: Sales Catalogs (auction lots, 1650-1945)",
         licence="CC0 1.0",

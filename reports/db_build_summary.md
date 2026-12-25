@@ -4,13 +4,16 @@
 
 ## Checks
 
-Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more.
+Passed: every raw value mapped; for each source, CSV records = rows loaded = events; every artwork has an event; primary and foreign keys enforced by DuckDB; Lee estimate-currency codes agree with sale currencies at 99% or more; every auction event has a decoded house name with no HTML codes left; every premium schedule turns at least 80% of its prices back into round hammers; every attribution qualifier matches exactly one rule; dealer landscapes come out wider than tall and portraits taller than wide; the same artists' paintings are the same size in both dealer books; no object is offered twice in one sale; the repeat-sale matching agrees with the lots' own provenance at least 90% of the time; artist track records match a direct recount of what was known 30 days before the sale; nine well-known works are in the right category, and photograph and print sales hold at least 80% of them; the model tables hold only the columns listed in `seeds/model_column.csv`, their splits don't overlap in time, and no feature gives the answer away (by explaining over 98% of the price, by being blank mostly for one outcome, or through a category that always sells).
 
 **Warnings** (expected; handled in Phase 2):
 
 - amounts that are not a plain number (kept as text in amount_raw): [('getty_goupil', 'purchase_cost', 586)]
 - amounts with an unknown currency: [('getty_goupil', 'price', 24), ('getty_goupil', 'purchase_cost', 33353), ('getty_knoedler', 'price', 14), ('getty_knoedler', 'purchase_cost', 77)]
 - sold events with no usable date: [('getty_goupil', 1522), ('getty_knoedler', 433)]
+- amounts that could not be put in US dollars (method, count): [('getty_goupil', 'price', 'unknown_currency', 1), ('getty_goupil', 'purchase_cost', 'unknown_currency', 1), ('getty_knoedler', 'price', 'unknown_currency', 14), ('getty_knoedler', 'purchase_cost', 'unknown_currency', 77), ('lee2024_figshare', 'estimate_high', 'no_rate', 83), ('lee2024_figshare', 'estimate_low', 'no_rate', 86)]
+- sales a premium schedule fits badly, probably special terms or VAT on the premium (sales, lots; 8+ lots, under 50% round): [(8, 190)]
+- paintings whose size text could not be read (source, status, count): [('getty_goupil', 'implausible', 22), ('getty_goupil', 'unparsed', 57), ('getty_knoedler', 'implausible', 2), ('getty_knoedler', 'unparsed', 45), ('lee2024_figshare', 'implausible', 40), ('lee2024_figshare', 'unparsed', 264)]
 
 ## Tables
 
@@ -56,7 +59,7 @@ Events by scope (`src/fineart/db/seeds/category_scope.csv`). Core = paintings; f
 |---|---|---|---|---|---|
 | getty_goupil | 42,881 | 536 | 338 | 43,755 | 98.0% |
 | getty_knoedler | 37,167 | 806 | 2,280 | 40,253 | 92.3% |
-| lee2024_figshare | 19,342 | 342 | 94,599 | 114,283 | 16.9% |
+| lee2024_figshare | 33,625 | 24,966 | 55,692 | 114,283 | 29.4% |
 
 ## Events by object category
 
@@ -76,24 +79,58 @@ Events by scope (`src/fineart/db/seeds/category_scope.csv`). Core = paintings; f
 | getty_knoedler | other | excluded | 40 |
 | getty_knoedler | print | excluded | 26 |
 | getty_knoedler | photograph | excluded | 4 |
-| lee2024_figshare | sculpture | excluded | 40,563 |
-| lee2024_figshare | photograph | excluded | 32,558 |
-| lee2024_figshare | print | excluded | 20,959 |
-| lee2024_figshare | painting | core | 19,342 |
-| lee2024_figshare | other | excluded | 367 |
-| lee2024_figshare | work_on_paper | flagged | 342 |
-| lee2024_figshare | decorative_art | excluded | 152 |
+| lee2024_figshare | painting | core | 33,625 |
+| lee2024_figshare | work_on_paper | flagged | 24,966 |
+| lee2024_figshare | photograph | excluded | 20,780 |
+| lee2024_figshare | print | excluded | 18,454 |
+| lee2024_figshare | sculpture | excluded | 15,939 |
+| lee2024_figshare | decorative_art | excluded | 515 |
+| lee2024_figshare | other | excluded | 4 |
 
 ## Training sets this gives us
 
-Core paintings only. Model B uses Lee lots from 2008 onward (see the data profile, section 3.2).
+The tables the models train on (`sql/derive/95_model.sql`; columns in `seeds/model_column.csv`). The split is by date. The test years are for the end.
 
-| set | events | unsold_share |
-|---|---|---|
-| Model A (fair value): sold Lee paintings with a price | 15,344 |  |
-| Model B (sold/unsold): Lee paintings, 2008 onward | 13,946 | 27.9% |
-| Model C (long-run index): dealer sales of paintings with a price and a year | 53,488 |  |
-| Dealer round trips: paintings with purchase cost and sale price | 51,657 |  |
+| set | split | events | first_sale | last_sale | unsold_share |
+|---|---|---|---|---|---|
+| Model A: fair value | train | 24,376 | 1960-07-06 | 2012-12-20 |  |
+| Model A: fair value | validation | 1,965 | 2013-01-08 | 2013-12-19 |  |
+| Model A: fair value | test | 2,243 | 2014-01-04 | 2015-03-31 |  |
+| Model B: sold or unsold | train | 10,684 | 2008-01-15 | 2012-12-20 | 29.0% |
+| Model B: sold or unsold | validation | 2,704 | 2013-01-08 | 2013-12-21 | 28.6% |
+| Model B: sold or unsold | test | 2,893 | 2014-01-04 | 2015-04-21 | 27.6% |
+| Model C: index, auction sales | all | 28,584 | 1960-01-01 | 2015-12-31 |  |
+| Model C: index, dealer sales | all | 48,232 | 1870-01-01 | 1985-12-31 |  |
+| Model C: painting resales | all | 2,012 | 1971-05-27 | 2015-03-26 |  |
+
+## Which sales' results can be trusted
+
+Lee sales by whether failures were recorded, results were complete and prices are in the right units (`sale_record`). `unsold_share` counts every kind of work.
+
+| sales_group | sales | lots | unsold_share | sales_with_unusable_prices |
+|---|---|---|---|---|
+| 1. before 2008: failures hardly recorded | 5,695 | 46,444 | 1.8% | 0 |
+| 2. from 2008: no failures recorded | 120 | 2,259 | 0.5% | 0 |
+| 3. from 2008: results missing | 20 | 408 | 100.0% | 0 |
+| 4. from 2008: usable | 4,365 | 65,172 | 31.1% | 7 |
+
+## Yardsticks for Model A
+
+Two guesses that need no model, scored on the validation year (2013) only. A typical miss of 1.30 means half the guesses are within a factor of 1.30 of the hammer price.
+
+| guess | paintings | typical_miss_ratio | within_a_factor_of_2_share |
+|---|---|---|---|
+| the artist's five-year median | 1,900 | 1.92 | 52.4% |
+| the middle of the house's estimate | 1,900 | 1.31 | 87.0% |
+
+## Dealer round trips
+
+Paintings with both a purchase cost and a sale price.
+
+| source_id | paintings |
+|---|---|
+| getty_goupil | 30,457 |
+| getty_knoedler | 21,200 |
 
 ## Money
 
@@ -163,6 +200,326 @@ Artworks with more than one event in the same source (dealer objects re-entering
 |---|---|
 | getty_goupil | 7,870 |
 | getty_knoedler | 6,422 |
+
+## Auction houses
+
+Raw names are decoded (`&amp;` becomes `&`) and grouped by company (`seeds/house_group_map.csv`). The ten largest groups:
+
+| house_group | house_tier | names | events | names_in_data |
+|---|---|---|---|---|
+| Christie's | major | 1 | 28,634 | Christie |
+| Sotheby's | major | 3 | 24,853 | Sotheby; Sotheby & Ritchies; Sotheby Mak van Waay |
+| Phillips | major | 2 | 13,839 | Phillips de Pury; Phillips |
+| Dorotheum | other | 1 | 2,929 | Dorotheum |
+| Lempertz | other | 1 | 2,734 | Kunsthaus Lempertz |
+| Bonhams | other | 5 | 2,539 | Bonhams; Bonhams & Butterfields; Bonhams & Goodman; Bonhams & Brooks; Bonhams & James Adam |
+| Cornette de Saint Cyr | other | 1 | 2,458 | Cornette de Saint Cyr |
+| Villa Grisebach Auktionen | other | 1 | 2,155 | Villa Grisebach Auktionen |
+| Artcurial | other | 2 | 2,013 | Artcurial - Briest, Poulain, F. Tajan; Artcurial Deauville |
+| im Kinsky Kunst Auktionen | other | 1 | 1,598 | im Kinsky Kunst Auktionen |
+
+## Auction-house name cleaning
+
+| raw_names | names_decoded | events_decoded | decoded_names | house_groups |
+|---|---|---|---|---|
+| 469 | 110 | 5,926 | 469 | 445 |
+
+## Money in US dollars
+
+How each amount was converted (`sql/derive/20_money.sql`). `source` = the dataset's own conversion; `sale_implied` = the rate the same sale's sold lots used; `jst_midyear` = JST's exchange rate for the year. Other methods say why an amount stays in its own currency.
+
+| source_id | amount_type | fx_method | amounts | currency_assumed | in_2025_dollars |
+|---|---|---|---|---|---|
+| getty_goupil | price | before_1870 | 4,532 | 8 | 0 |
+| getty_goupil | price | jst_midyear | 25,730 | 12 | 25,730 |
+| getty_goupil | price | no_date | 1,722 | 3 | 0 |
+| getty_goupil | price | unknown_currency | 1 | 0 | 0 |
+| getty_goupil | price | usd | 125 | 0 | 49 |
+| getty_goupil | purchase_cost | before_1870 | 6,924 | 1,766 | 0 |
+| getty_goupil | purchase_cost | jst_midyear | 34,478 | 31,210 | 34,478 |
+| getty_goupil | purchase_cost | no_amount | 586 | 258 | 0 |
+| getty_goupil | purchase_cost | no_date | 474 | 118 | 0 |
+| getty_goupil | purchase_cost | unknown_currency | 1 | 0 | 0 |
+| getty_goupil | purchase_cost | usd | 4 | 0 | 3 |
+| getty_knoedler | price | jst_midyear | 2,906 | 0 | 2,906 |
+| getty_knoedler | price | no_date | 116 | 0 | 0 |
+| getty_knoedler | price | unknown_currency | 14 | 0 | 0 |
+| getty_knoedler | price | usd | 22,638 | 0 | 22,540 |
+| getty_knoedler | purchase_cost | jst_midyear | 18,059 | 0 | 18,059 |
+| getty_knoedler | purchase_cost | no_date | 215 | 0 | 0 |
+| getty_knoedler | purchase_cost | unknown_currency | 77 | 0 | 0 |
+| getty_knoedler | purchase_cost | usd | 16,730 | 0 | 15,483 |
+| lee2024_figshare | estimate_high | jst_midyear | 909 | 0 | 909 |
+| lee2024_figshare | estimate_high | no_rate | 83 | 0 | 0 |
+| lee2024_figshare | estimate_high | sale_implied | 51,513 | 0 | 51,513 |
+| lee2024_figshare | estimate_high | usd | 39,972 | 0 | 39,972 |
+| lee2024_figshare | estimate_low | jst_midyear | 1,132 | 0 | 1,132 |
+| lee2024_figshare | estimate_low | no_rate | 86 | 0 | 0 |
+| lee2024_figshare | estimate_low | sale_implied | 57,530 | 0 | 57,530 |
+| lee2024_figshare | estimate_low | usd | 40,092 | 0 | 40,092 |
+| lee2024_figshare | price | source | 92,797 | 0 | 92,797 |
+
+## Exchange rates: JST against the rates Lee's sales used
+
+For each Lee sale, the dollar rate its sold lots imply, compared with JST's rate for the year. A small median gap checks both the JST currency units and the mid-year rule.
+
+| currency | sales | median_gap_share | p10_gap_share | p90_gap_share |
+|---|---|---|---|---|
+| EUR | 2,587 | -0.0% | -7.1% | 6.7% |
+| GBP | 1,436 | -0.1% | -5.7% | 5.4% |
+| FRF | 741 | -2.4% | -7.7% | 4.9% |
+| DEM | 362 | -2.4% | -8.5% | 5.1% |
+| CHF | 349 | -1.4% | -7.2% | 5.9% |
+| ITL | 303 | -1.1% | -10.2% | 6.9% |
+| DKK | 179 | -1.2% | -8.5% | 5.8% |
+| SEK | 172 | -0.5% | -7.4% | 7.1% |
+| AUD | 93 | 0.8% | -6.7% | 9.4% |
+| BEF | 90 | -2.7% | -9.4% | 5.6% |
+| ESP | 86 | -2.3% | -6.6% | 3.0% |
+| CAD | 80 | 0.6% | -2.0% | 4.5% |
+| NLG | 69 | -3.5% | -9.3% | 4.5% |
+| NOK | 41 | -1.6% | -7.0% | 7.7% |
+| JPY | 27 | 0.7% | -3.6% | 5.3% |
+
+## US consumer prices
+
+`factor_to_2025` turns a dollar of that year into 2025 dollars.
+
+| year | series | months | cpi | factor_to_2025 |
+|---|---|---|---|---|
+| 1870 | jst_linked |  | 13.0 | 24.7 |
+| 1880 | jst_linked |  | 10.2 | 31.5 |
+| 1900 | jst_linked |  | 8.4 | 38.4 |
+| 1913 | bls | 12 | 9.9 | 32.6 |
+| 1920 | bls | 12 | 20.0 | 16.1 |
+| 1929 | bls | 12 | 17.2 | 18.8 |
+| 1933 | bls | 12 | 12.9 | 24.9 |
+| 1950 | bls | 12 | 24.1 | 13.4 |
+| 1970 | bls | 12 | 38.8 | 8.3 |
+| 1980 | bls | 12 | 82.4 | 3.9 |
+| 1990 | bls | 12 | 130.7 | 2.5 |
+| 2000 | bls | 12 | 172.2 | 1.9 |
+| 2008 | bls | 12 | 215.3 | 1.5 |
+| 2015 | bls | 12 | 237.0 | 1.4 |
+| 2025 | bls | 11 | 321.9 | 1.0 |
+
+## Hammer prices
+
+Lee prices from late 2006 include the buyer's premium; `sql/derive/30_hammer.sql` takes it back out. `round_share` is the share of hammer prices that are round to two significant figures, as real hammer prices almost always are: the test that a rule is right. Premium-inclusive prices are round about 22% of the time.
+
+| price_basis | hammer_method | lots | round_share | median_premium_share |
+|---|---|---|---|---|
+| hammer | recorded | 51,378 | 93.5% | 0.0% |
+| hammer | unusable | 59 |  |  |
+| premium | schedule | 29,559 | 95.6% | 25.0% |
+| premium | default_rate | 6,332 | 23.8% | 25.0% |
+| premium | house_rate | 5,067 | 69.1% | 25.0% |
+| premium | no_premium | 389 | 95.4% | 0.0% |
+| premium | unusable | 13 |  |  |
+
+## Premium schedules against the data
+
+One row per line of `seeds/premium_schedule.csv` (rates as shares of the hammer: rate 1 up to limit 1, rate 2 up to limit 2, rate 3 above). `evidence`: `press` = a press report gives the schedule; `data` = found by fitting sales.
+
+| house_group | currency | valid_from | valid_to | rates | limits | evidence | lots | round_share |
+|---|---|---|---|---|---|---|---|---|
+| Christie's | EUR | 2008-06-02 | 2013-03-10 | 25.0% / 20.0% / 12.0% | 20,000 / 1,000,000 | data | 622 | 85.2% |
+| Christie's | EUR | 2013-03-11 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 30,000 / 1,200,000 | data | 536 | 86.0% |
+| Christie's | GBP | 2007-09-01 | 2008-06-01 | 25.0% / 20.0% / 12.0% | 10,000 / 250,000 | press | 494 | 98.0% |
+| Christie's | GBP | 2008-06-02 | 2013-03-10 | 25.0% / 20.0% / 12.0% | 25,000 / 500,000 | data | 2,466 | 97.6% |
+| Christie's | GBP | 2013-03-11 | 2013-10-17 | 25.0% / 20.0% / 12.0% | 37,500 / 750,000 | data | 435 | 96.3% |
+| Christie's | GBP | 2013-10-18 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | data | 990 | 97.3% |
+| Christie's | HKD | 2007-09-01 | 2008-06-01 | 25.0% / 20.0% / 12.0% | 150,000 / 4,000,000 | data | 29 | 93.1% |
+| Christie's | HKD | 2008-06-02 | 2013-03-10 | 25.0% / 20.0% / 12.0% | 400,000 / 8,000,000 | data | 130 | 98.5% |
+| Christie's | HKD | 2013-03-11 | 2013-09-29 | 25.0% / 20.0% / 12.0% | 600,000 / 12,000,000 | data | 26 | 100.0% |
+| Christie's | HKD | 2013-09-30 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 800,000 / 15,000,000 | data | 91 | 98.9% |
+| Christie's | USD | 2006-01-01 | 2007-08-31 | 20.0% / 12.0% | 500,000 | data | 42 | 92.9% |
+| Christie's | USD | 2007-09-01 | 2008-06-01 | 25.0% / 20.0% / 12.0% | 20,000 / 500,000 | press | 757 | 98.2% |
+| Christie's | USD | 2008-06-02 | 2013-03-10 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | press | 3,445 | 98.2% |
+| Christie's | USD | 2013-03-11 | 2013-09-29 | 25.0% / 20.0% / 12.0% | 75,000 / 1,500,000 | press | 521 | 94.0% |
+| Christie's | USD | 2013-09-30 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 100,000 / 2,000,000 | press | 1,667 | 96.7% |
+| Phillips | GBP | 2006-01-01 | 2007-11-14 | 20.0% / 12.0% | 250,000 | data | 121 | 99.2% |
+| Phillips | GBP | 2007-11-15 | 2008-06-28 | 25.0% / 20.0% / 12.0% | 10,000 / 250,000 | data | 205 | 96.6% |
+| Phillips | GBP | 2008-06-29 | 2013-04-28 | 25.0% / 20.0% / 12.0% | 25,000 / 500,000 | data | 1,840 | 97.6% |
+| Phillips | GBP | 2013-04-29 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | data | 915 | 97.7% |
+| Phillips | USD | 2006-01-01 | 2007-11-14 | 20.0% / 12.0% | 200,000 | data | 188 | 93.6% |
+| Phillips | USD | 2007-11-15 | 2008-06-28 | 25.0% / 20.0% / 12.0% | 20,000 / 500,000 | data | 487 | 98.2% |
+| Phillips | USD | 2008-06-29 | 2013-04-28 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | data | 2,548 | 97.6% |
+| Phillips | USD | 2013-04-29 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 100,000 / 2,000,000 | data | 1,259 | 99.3% |
+| Sotheby's | EUR | 2007-09-21 | 2008-06-24 | 25.0% / 20.0% / 12.0% | 5,000 / 400,000 | data | 100 | 96.0% |
+| Sotheby's | EUR | 2008-06-25 | 2013-03-18 | 25.0% / 20.0% / 12.0% | 15,000 / 800,000 | data | 598 | 96.8% |
+| Sotheby's | EUR | 2013-03-19 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 30,000 / 1,200,000 | data | 186 | 95.7% |
+| Sotheby's | GBP | 2007-09-21 | 2008-06-24 | 25.0% / 20.0% / 12.0% | 10,000 / 250,000 | data | 326 | 98.2% |
+| Sotheby's | GBP | 2008-06-25 | 2013-03-18 | 25.0% / 20.0% / 12.0% | 25,000 / 500,000 | data | 2,020 | 96.2% |
+| Sotheby's | GBP | 2013-03-19 | 2015-02-09 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | data | 716 | 97.3% |
+| Sotheby's | GBP | 2015-02-10 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 100,000 / 1,800,000 | data | 287 | 96.2% |
+| Sotheby's | HKD | 2007-09-21 | 2008-06-24 | 25.0% / 20.0% / 12.0% | 150,000 / 4,000,000 | data | 31 | 100.0% |
+| Sotheby's | HKD | 2008-06-25 | 2013-03-18 | 25.0% / 20.0% / 12.0% | 400,000 / 8,000,000 | data | 177 | 98.9% |
+| Sotheby's | HKD | 2013-03-19 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 800,000 / 15,000,000 | data | 231 | 99.6% |
+| Sotheby's | USD | 2007-09-21 | 2008-06-24 | 25.0% / 20.0% / 12.0% | 20,000 / 500,000 | data | 721 | 86.0% |
+| Sotheby's | USD | 2008-06-25 | 2013-03-18 | 25.0% / 20.0% / 12.0% | 50,000 / 1,000,000 | press | 2,730 | 89.9% |
+| Sotheby's | USD | 2013-03-19 | 2015-02-09 | 25.0% / 20.0% / 12.0% | 100,000 / 2,000,000 | press | 1,512 | 89.6% |
+| Sotheby's | USD | 2015-02-10 | 2015-12-31 | 25.0% / 20.0% / 12.0% | 200,000 / 3,000,000 | press | 110 | 93.6% |
+
+## Premium rates fitted for houses with no schedule
+
+The flat rate that turns the most prices round, used when it does so for at least half of at least 30 prices. The 15 largest:
+
+| house_group | currency | lots | fitted_rate | round_share | accepted |
+|---|---|---|---|---|---|
+| Villa Grisebach Auktionen | EUR | 1,172 | 22.0% | 36.1% | no |
+| Dorotheum | EUR | 995 | 25.0% | 49.2% | no |
+| Artcurial | EUR | 817 | 30.0% | 16.9% | no |
+| Bonhams | GBP | 719 | 25.0% | 56.7% | yes |
+| Bonhams | USD | 662 | 25.0% | 67.1% | yes |
+| Cornette de Saint Cyr | EUR | 567 | 25.0% | 39.5% | no |
+| Rago Arts & Auction Center | USD | 493 | 25.0% | 59.4% | yes |
+| Lempertz | EUR | 485 | 22.0% | 37.3% | no |
+| Swann Galleries | USD | 453 | 20.0% | 48.3% | no |
+| Heritage Auctions | USD | 444 | 25.0% | 60.1% | yes |
+| im Kinsky Kunst Auktionen | EUR | 369 | 25.0% | 96.5% | yes |
+| Ketterer Kunst | EUR | 324 | 25.0% | 63.9% | yes |
+| Los Angeles Modern Auctions | USD | 323 | 25.0% | 71.5% | yes |
+| Wright | USD | 261 | 25.0% | 71.6% | yes |
+| Bloomsbury Auctions | GBP | 226 | 24.0% | 90.7% | yes |
+
+## Sizes
+
+Paintings only. Each source writes sizes its own way (`seeds/dimension_format.csv`): Lee in inches, Goupil in centimetres height first, Knoedler in inches **width first**. `sql/derive/40_artwork.sql` reads them all into centimetres, height and width.
+
+| source_id | unit | first_number | paintings | sized_share | unparsed | implausible | median_height_cm | median_width_cm |
+|---|---|---|---|---|---|---|---|---|
+| getty_goupil | cm | height | 32,056 | 39.3% | 57 | 22 | 45.0 | 49.0 |
+| getty_knoedler | in | width | 29,420 | 39.3% | 45 | 2 | 58.4 | 62.5 |
+| lee2024_figshare | in | height | 33,625 | 98.2% | 264 | 40 | 99.1 | 92.0 |
+
+## Sizes: which way round
+
+Landscapes should come out wider than tall and portraits taller than wide. This is how we know Knoedler writes the width first.
+
+| source_id | subject | paintings | landscape_share | portrait_share |
+|---|---|---|---|---|
+| getty_goupil | paysage | 5,865 | 74.3% | 25.3% |
+| getty_goupil | portrait | 223 | 10.8% | 89.2% |
+| getty_knoedler | landscape | 3,932 | 78.6% | 19.8% |
+| getty_knoedler | portrait | 2,149 | 11.4% | 87.8% |
+
+## Sizes: the same artists in two books
+
+For artists with 10 or more sized paintings in both dealer books, the median long side in Goupil divided by the median in Knoedler, once both are in centimetres. Near 1 means the units are right; had Goupil been inches too, it would be about 2.5.
+
+| source_a | source_b | artists | median_ratio | q25_ratio | q75_ratio |
+|---|---|---|---|---|---|
+| getty_goupil | getty_knoedler | 58 | 0.94 | 0.82 | 1.02 |
+
+## Repeat sales: what the provenance cites
+
+A Lee lot's provenance often names an earlier auction by date and lot number. This is how many of those we find in the data, by the kind of object. Lots from a set that was later broken up are found but not linked.
+
+| object_category | lots_citing_a_sale | citations | found_share | parts_of_sets |
+|---|---|---|---|---|
+| painting | 1,230 | 1,346 | 88.4% | 3 |
+| photograph | 638 | 666 | 75.8% | 16 |
+| work_on_paper | 417 | 446 | 80.3% | 3 |
+| sculpture | 413 | 441 | 85.5% | 0 |
+| print | 63 | 65 | 64.6% | 2 |
+| decorative_art | 7 | 8 | 25.0% | 0 |
+
+## Repeat sales: matching graded by provenance
+
+Matching (same artist, title, year and size) is run without the citations, then compared with them. *agree*: it picks the sale the provenance names as the last one. *contradict*: it picks a later sale the provenance doesn't mention. *older*: it only finds an earlier one.
+
+| rule | agree | contradict | older | agree_share | lots_citing_a_known_sale |
+|---|---|---|---|---|---|
+| title | 536 | 9 | 9 | 98.3% | 1,425 |
+| similar or weak title | 128 | 4 | 5 | 97.0% | 1,425 |
+
+## Repeat sales: the result
+
+Links by their strongest evidence (`artwork_link`), and the holding periods with a price at both ends (`repeat_sale`). Real returns are on hammer prices in 2025 dollars, for periods of a year or more.
+
+| object_category | link_rule | linked_lots | priced_pairs | median_years_held | median_real_annual_rate |
+|---|---|---|---|---|---|
+| painting | title | 1,478 | 808 | 6.0 | 4.1% |
+| painting | citation | 1,094 | 828 | 6.5 | 5.5% |
+| painting | weak_title | 336 | 204 | 4.0 | 4.1% |
+| painting | similar_title | 196 | 117 | 6.9 | 3.0% |
+| painting | chain | 57 | 55 | 5.3 | 14.4% |
+| photograph | citation | 475 | 318 | 5.5 | -1.7% |
+| print | citation | 39 | 33 | 5.4 | 2.4% |
+| sculpture | citation | 351 | 257 | 5.5 | 2.3% |
+| work_on_paper | title | 902 | 388 | 5.4 | 1.4% |
+| work_on_paper | weak_title | 339 | 174 | 4.6 | 2.6% |
+| work_on_paper | citation | 336 | 239 | 6.7 | 2.3% |
+| work_on_paper | similar_title | 166 | 110 | 5.5 | 2.2% |
+
+## Repeat sales: a test on prices
+
+Prices are never used to make a match, so they can test one. Spread of the log price change over 1 to 6 years for paintings (interquartile range ÷ 1.349, which a few extremes can't distort). A true repeat holds the object constant, so its spread should be well below that of two different works by one artist, of the same size and year.
+
+| pairs | n | spread_ratio |
+|---|---|---|
+| 1. repeats named in provenance | 366 | 0.60 |
+| 2. repeats found by matching | 609 | 0.65 |
+| 3. different works, same artist, size and year | 9,629 | 0.79 |
+
+## Artist track records
+
+`artist_snapshot`: what was known about the artist 30 days before each Lee painting's sale. *R² of log price* is the share of price variation that each number explains by itself.
+
+| sold | paintings | no_price_history_share | median_prices_5y | artist_median_r2_ratio | size_r2_ratio |
+|---|---|---|---|---|---|
+| 1. to 1994 | 4,809 | 4.6% | 21.0 | 0.46 | 0.24 |
+| 2. 1995-2004 | 6,590 | 2.9% | 34.0 | 0.49 | 0.23 |
+| 3. 2005-2015 | 22,226 | 1.9% | 47.0 | 0.45 | 0.19 |
+
+## Artist track records: does a history of failing predict failing?
+
+Paintings offered from 2010, by the share of the artist's paintings that failed to sell in the years before (artists with 10 or more offered, in sales whose results are usable).
+
+| failed_before | paintings | failed_this_time_share |
+|---|---|---|
+| 1. under 10% | 616 | 16.9% |
+| 2. 10-20% | 2,405 | 15.8% |
+| 3. 20-30% | 3,192 | 26.9% |
+| 4. 30-40% | 2,526 | 30.2% |
+| 5. 40% or more | 2,241 | 39.2% |
+
+## Supports
+
+Read from the dealer books' medium text, for the few works where it is recorded. Lee's materials are an uncoded number.
+
+| object_category | support | artworks |
+|---|---|---|
+| decorative_art | porcelain | 2 |
+| drawing | paper | 2 |
+| drawing | board | 1 |
+| other | copper | 1 |
+| painting | panel | 240 |
+| painting | canvas | 40 |
+| painting | board | 30 |
+| painting | canvas_on_panel | 25 |
+| painting | porcelain | 20 |
+| painting | glass | 4 |
+| painting | copper | 1 |
+| sculpture | porcelain | 2 |
+| sculpture | copper | 1 |
+| work_on_paper | paper | 13 |
+
+## Attributions
+
+Catalogue qualifiers on each event, in categories (`seeds/attribution_map.csv`). No qualifier means the work is given to the named artist in full.
+
+| attribution | goupil | knoedler | lee | examples |
+|---|---|---|---|---|
+| full | 43,385 | 40,033 | 114,283 | peint par |
+| copy | 209 | 41 | 0 | Copy by; copie d'après; copie par; copy after |
+| school | 11 | 87 | 0 | school; school; attributed; école de |
+| attributed | 29 | 48 | 0 | Attributed; attributed; attribué à |
+| collaboration | 41 | 34 | 0 | and Bard, John; and Boudewyns, A.F. (I); and Francken, Frans; and Francken, Frans (II) |
+| uncertain | 69 | 3 | 0 | ?; or Batoni; ou Piazza, C.; possibly by |
+| reattributed | 7 | 2 | 0 | changed from; changé de; re-attributed to Diepenbeeck |
+| follower | 4 | 5 | 0 | follower of; manner of; style of; style |
 
 ## Dates
 

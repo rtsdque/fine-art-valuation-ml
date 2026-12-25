@@ -1,4 +1,14 @@
 {
+  "fred_cpi": {
+    "CPIAUCNS.csv": {
+      "bytes": 24922,
+      "downloaded_utc": "2026-12-22T00:03:39Z",
+      "md5": "0f13a2a17b206bbf456ce6e0d08a7c9b",
+      "publisher_md5_verified": false,
+      "sha256": "2f72ee1766c487a1ab631bfcf161ef6743858e59a331b57da36d89c5496f7fa0",
+      "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCNS&cosd=1913-01-01&coed=2025-12-01"
+    }
+  },
   "getty_goupil": {
     "goupil.csv": {
       "bytes": 55018334,
@@ -17,6 +27,16 @@
       "publisher_md5_verified": false,
       "sha256": "aeb2e5c283f819f50d47cd3ae6e12c80002deb9c09579b849aacf4151701b77b",
       "url": "https://jpgt-or-prd-provenance-index-csv.s3.us-west-2.amazonaws.com/knoedler/knoedler.csv"
+    }
+  },
+  "jst_macrohistory": {
+    "JSTdatasetR6.xlsx": {
+      "bytes": 1408158,
+      "downloaded_utc": "2026-12-22T00:03:38Z",
+      "md5": "76884a335991ece55366255bd629d312",
+      "publisher_md5_verified": true,
+      "sha256": "c1bb91fe56ea50d4f27af5c0fc897d481e89ae38ce41eaecab62134c9354981d",
+      "url": "https://www.macrohistory.net/app/download/9834512569/JSTdatasetR6.xlsx"
     }
   },
   "lee2024_figshare": {

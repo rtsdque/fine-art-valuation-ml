@@ -1,0 +1,21 @@
+currency,jst_iso,from_year,to_year,jst_units_per_unit,note
+USD,USA,1870,2025,1,
+FRF,FRA,1870,1959,0.01,"Old francs. JST counts in new francs (1960), so 100 old francs = 1 unit. The change shows in Knoedler's French purchases: median 1,000,000 francs in the 1950s, 10,500 in the 1960s."
+FRF,FRA,1960,2001,1,New francs.
+LIVRE,FRA,1870,1959,0.01,"Goupil's 'livres' are francs, not pounds: works bought for 200, 400 and 700 livres resold for 450, 550 and 1,008 francs. Treated as old francs, 1:1."
+EUR,FRA,1999,2025,6.55957,"JST keeps euro countries in their old currency: 1 euro = 6.55957 French francs."
+GBP,GBR,1870,2025,1,
+DEM,DEU,1870,1923,0.000000000001,"Marks, to the 1923 currency reform. JST counts in Reichsmark units, and 1 Reichsmark = 10^12 old marks."
+DEM,DEU,1924,2001,1,"Reichsmark, then Deutsche Mark: JST treats them as one continuous unit."
+THALER,DEU,1870,1907,0.000000000003,"1 thaler = 3 marks, the rate at which thalers were replaced (1873)."
+NLG,NLD,1870,2001,1,
+CHF,CHE,1870,2025,1,
+ITL,ITA,1870,2001,1,
+BEF,BEL,1870,2001,1,
+ESP,ESP,1870,2001,1,
+SEK,SWE,1870,2025,1,
+DKK,DNK,1870,2025,1,
+NOK,NOR,1870,2025,1,
+JPY,JPN,1870,2025,1,
+CAD,CAN,1870,2025,1,
+AUD,AUS,1966,2025,1,The Australian dollar replaced the Australian pound in 1966.

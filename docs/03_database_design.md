@@ -17,7 +17,7 @@ uv run python -I -m fineart.db.build
 | **Engine** | DuckDB: one file, no server, fast for analysis, plain SQL |
 | **What's in it** | 198,291 events, 178,847 artworks, 5,687 artists, 10,200 auction sales, 512,243 money amounts |
 | **Grain** | One **event** per raw record: an auction lot, or one entry in a dealer's stock book |
-| **Modelling scope** | 99,390 events are core paintings, 1,684 are flagged works on paper, and the rest are kept but excluded |
+| **Modelling scope** | 113,673 events are core paintings, 26,308 are flagged works on paper, and the rest are kept but excluded *(corrected in Phase 2, with Lee's genre codes)* |
 
 Five design decisions carry most of the weight:
 
@@ -101,7 +101,7 @@ In finance terms, **the artwork is the security and the event is the trade.** Yo
 
 This matters for three of our four models:
 
-- **Repeat sales (Model C):** the same painting sold twice is the purest price signal there is, because the object is held constant. That only works if both sales point to the same `artwork_id`. In the dealer books this already happens: 7,870 Goupil and 6,422 Knoedler objects appear more than once. Linking repeat sales in the Lee data is a Phase 2 task.
+- **Repeat sales (Model C):** the same painting sold twice is the purest price signal there is, because the object is held constant. That only works if both sales point to the same `artwork_id`. In the dealer books this already happens: 7,870 Goupil and 6,422 Knoedler objects appear more than once. Phase 2.4 links the Lee data's repeat sales (see [the write-up](04_cleaning_and_features.md#24-repeat-sales-)).
 - **Freshness and "burned" lots:** whether a work has been offered recently, and failed, is a known price driver. You can only compute it if the work's history is attached to one ID.
 - **Attribution changes:** the *artist* is stored on the event as well, because attribution is a judgement made at each sale. Knoedler stock number 12021 was entered as a **François Clouet** in 1910, went unsold, came back into stock as a **Corneille de Lyon**, and sold for $6,000 in 1912. The database keeps both. 115 Knoedler objects changed name like this, from reattributions or spelling variants.
 
@@ -173,11 +173,13 @@ The first two are worth remembering. **Column names lie, and the build should no
 
 ## 5. What it gives the models
 
+*Updated in Phase 2, when the [model tables](04_cleaning_and_features.md#26-model-ready-tables-) were built.*
+
 | Set | Events | Notes |
 |---|---:|---|
-| **Model A** (fair value): sold Lee paintings with a price | 15,344 | Auction lots by living artists; 95% from 1999–2015 |
-| **Model B** (sold/unsold): Lee paintings, 2008 onward | 13,946 | 27.9% bought in (inferred) |
-| **Model C** (long-run index): dealer sales of paintings with a price and a year | 53,488 | 98% from 1861–1965; mostly francs and dollars |
+| **Model A** (fair value): sold Lee paintings with a price | 28,584 | Auction lots by living artists; 76% from 1999–2015 |
+| **Model B** (sold/unsold): Lee paintings, 2008 onward, in sales with usable results | 16,281 | 28.7% bought in (inferred) |
+| **Model C** (long-run index): dealer sales of paintings with a dollar price and a year | 48,232 | From 1870, when prices can first be put in 2025 dollars. Plus the 28,584 auction sales |
 | Dealer round trips: paintings with both purchase cost and sale price | 51,657 | a buy price and a sell price for the same object |
 
 ---
@@ -191,7 +193,7 @@ The database stores facts as recorded. Judgements come next phase, each with its
 - **Goupil's cost currency:** blank in 79% of rows. It is almost certainly francs, but that's a decision to make and record, not to assume while loading.
 - **Dimensions:** parse "25 X 20 1/4" and decide the units for each source.
 - **Entity resolution:** link Lee artists to ULAN through Wikidata; match the remaining Knoedler names; link repeat sales in the Lee data.
-- **`artist_snapshot`:** point-in-time career features (sales so far, price history, exhibitions) computed *as of* each event date, never after it. That's the leakage rule from your Phase 0 quiz, built into a table.
+- **`artist_snapshot`:** point-in-time career features (sales so far, price history, failure rate) computed *as of* 30 days before each sale, never after. That's the leakage rule from your Phase 0 quiz, built into a table. *Built in Phase 2: see the [write-up](04_cleaning_and_features.md#25-artist-track-records-).*
 - **`guarantee_type`:** the column exists, but no open source records guarantees. It's there for when an auction house's own data plugs in.
 
 ---
