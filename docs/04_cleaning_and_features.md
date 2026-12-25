@@ -376,7 +376,17 @@ Scored on 2013 only, for paintings with a price history, a size and an estimate:
 
 A typical miss of ×1.30 means half the guesses are within a factor of 1.30 of the hammer price. The specialists are very good, and they've seen the painting. Two cautions: only sold lots are scored, which flatters estimates that were too high, and bidders read estimates too.
 
-**One early result for Model B:** a painting that failed last time sold 60% of the time, against 71% for one that sold last time. That's although its estimate was typically about 30% lower than before. The trade calls such works *burned*. But the failure is only part of the story: at the big three houses the two groups sell equally often (73% and 74%), and more than half of the failed paintings come back at smaller houses, where everything sells less. Compared within similar houses, sale types and estimates, the gap shrinks from about 11 points to 6 or 7.
+**One early result for Model B:** a painting that failed last time sold 60% of the time, against 71% for one that sold last time. That's although its estimate was typically about 30% lower than before. The trade calls such works *burned*. But is it the failure, or were they different paintings to begin with? For each failed painting we found others alike in more and more ways, with no earlier failure that we know of (notebook, section 7):
+
+| Alike in | Failed before: sold | Others: sold | Gap |
+|---|---:|---:|---:|
+| nothing (everyone) | 60% | 72% | 12 points |
+| artist | 60% | 67% | 7 |
+| + size, within a factor of 1.5 | 61% | 67% | 6 |
+| + made within 5 years | 62% | 65% | 4 |
+| + big three or smaller house | 62% | 64% | **3** |
+
+(Gaps are worked out before rounding.) The last gap is about the size of its own margin of error (±2.6 points, one standard error), so it could be luck. Most of the "burned" effect is about which paintings fail and where they're offered next: more than half come back at smaller houses, where everything sells less. Condition isn't in the data, and provenance is mostly missing for smaller houses, so neither could be matched.
 
 ## Deferred, with reasons
 

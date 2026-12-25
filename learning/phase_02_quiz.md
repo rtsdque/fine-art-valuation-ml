@@ -133,7 +133,7 @@ Each answer earns one point for each of these:
 
 **What went well.** Question 1 was about taking the premium off before comparing a price with its estimate. You had missed that idea in both earlier quizzes. This time it had two tiers, and you got it. You also got questions 6, 8 and 9 right, and all three are about not using information from the future. That's the hardest idea in this phase.
 
-**What didn't.** Part B. Some of that is on the quiz: each question asked for three or four things at once, after a phase with six technical steps. From now on you'll get one or two small questions after each step, while it's fresh, instead of everything at the end.
+**What didn't.** Part B. Some of that is on the quiz: each question asked for three or four things at once, after a phase with six technical steps. So the format changes: from Phase 3 on, it's five small puzzles, one at a time.
 
 ---
 
@@ -210,7 +210,7 @@ We tried it, and the answer surprised us:
 | Christie's, Sotheby's, Phillips | 73% sold | 74% sold |
 | Smaller houses | 49% sold | 61% sold |
 
-At the big three there is almost no difference. But more than half of the failed paintings come back at *smaller* houses, against a fifth of the others, and everything sells less often there. Comparing similar houses, sale types and estimates shrinks the gap from about 11 points to 6 or 7. So "burned" is partly real and partly about where the painting ends up.
+At the big three there is almost no difference. But more than half of the failed paintings come back at *smaller* houses, against a fifth of the others, and everything sells less often there. Comparing similar houses, sale types and estimates shrinks the gap from about 11 points to 6 or 7. So "burned" is at least partly about where the painting ends up. (Your own comparison, in the review below, went further and shrank it to about 3.)
 
 *Finance twin:* companies that cut their dividend do badly afterwards. Did the cut hurt them, or were they already in trouble?
 
@@ -225,6 +225,19 @@ You already knew this one: it's the idea behind questions 6, 8 and 9. For each f
 *Finance twin:* a 2012 trading decision that uses the year's closing price.
 
 **Q15: Reflection (ungraded).** That's the right lesson to take. The source did handle it badly, and so did we: our first check compared the authors' labels with themselves. "Who says so, and could the check have failed?" is worth asking of any dataset.
+
+---
+
+### Part B, reviewed together (ungraded)
+
+*24 December 2026.* We went back over Part B in chat, one small puzzle at a time. The score above stays as it was, but the ideas landed:
+
+- **Q11.** If 20% of Christie's lots really failed in 2008, a model that always says "sold" is right **80%** of the time, not the 99.4% our records suggest. ✓
+- **Q12.** Buy at a $100,000 hammer price and resell the next day at the same price: you get **$90,000** back and lose **$35,000**. ✓
+- **Q13.** You said to compare paintings by the same artist, of the same year, condition and size, with similar provenance. That's a matched comparison, and it's how a researcher would do it. We ran it on the real data, and the gap fell from **12 points to about 3**, small enough to be luck. It's now in the [write-up](../docs/04_cleaning_and_features.md) and section 7 of the notebook. ✓
+- **Q14.** The first puzzle took some untangling: the price of the next painting *in the same sale* feels like the past, but it doesn't exist yet when you make the valuation. Then you got the harder one. For an April 2012 valuation, use the painting's 2006 price and never its 2014 one, and some people leave out the current day too. We go further and stop 30 days before the sale. ✓
+
+From Phase 3 on, the end-of-phase quiz becomes five puzzles like these, one at a time.
 
 ---
 
