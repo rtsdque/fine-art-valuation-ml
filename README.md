@@ -6,7 +6,7 @@
 - how likely it is to sell
 - what it might be worth in the future, discounted back to today
 
-> **Status:** Phase 2 (cleaning and feature engineering) in progress: see the [Phase 2 plan](docs/04_cleaning_and_features.md). Done so far: the [data source audit](docs/01_data_source_audit.md), the [data profile](docs/02_data_profile.md) and the [database design](docs/03_database_design.md).
+> **Status:** Phases 1 and 2 are done: the [data source audit](docs/01_data_source_audit.md), the [data profile](docs/02_data_profile.md), the [database design](docs/03_database_design.md), and [cleaning and feature engineering](docs/04_cleaning_and_features.md). Next: exploratory analysis and the market index.
 
 ---
 
@@ -28,7 +28,7 @@ The models are benchmarked against auction-house pre-sale estimates. An estimate
 |---|---|---|
 | 0 | Orientation: market primer, system design, roadmap | ✅ Done |
 | 1 | Data sourcing and database design | ✅ Done |
-| 2 | Cleaning and feature engineering | 🔄 In progress: everything is built, from hammer prices to the model-ready tables; the phase quiz is left |
+| 2 | Cleaning and feature engineering | ✅ Done |
 | 3 | Exploratory analysis and market index | |
 | 4 | Fair value model (regression) | |
 | 5 | Sell-through model (classification) | |

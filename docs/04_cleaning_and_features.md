@@ -15,7 +15,7 @@ Phase 1 stored the data **as recorded**. Phase 2 adds **judgements** on top, suc
 | 2.4 | Repeat sales: find the same painting sold twice in the Lee data | Nothing new | ✅ Done |
 | 2.5 | `artist_snapshot`: each artist's track record as of each sale, never after | 2.3 | ✅ Done |
 | 2.6 | Model-ready tables for Models A, B and C, plus a second notebook | 2.2–2.5 | ✅ Done |
-| 2.7 | [Phase 2 quiz](../learning/phase_02_quiz.md) | | Questions ready |
+| 2.7 | [Phase 2 quiz](../learning/phase_02_quiz.md) | | ✅ Done |
 
 ## 2.1 Auction houses ✅
 
@@ -376,7 +376,7 @@ Scored on 2013 only, for paintings with a price history, a size and an estimate:
 
 A typical miss of ×1.30 means half the guesses are within a factor of 1.30 of the hammer price. The specialists are very good, and they've seen the painting. Two cautions: only sold lots are scored, which flatters estimates that were too high, and bidders read estimates too.
 
-**One early result for Model B:** a painting that failed last time sold 60% of the time, against 71% for one that sold last time. That's although its estimate was typically about 30% lower than before. The trade calls such works *burned*.
+**One early result for Model B:** a painting that failed last time sold 60% of the time, against 71% for one that sold last time. That's although its estimate was typically about 30% lower than before. The trade calls such works *burned*. But the failure is only part of the story: at the big three houses the two groups sell equally often (73% and 74%), and more than half of the failed paintings come back at smaller houses, where everything sells less. Compared within similar houses, sale types and estimates, the gap shrinks from about 11 points to 6 or 7.
 
 ## Deferred, with reasons
 

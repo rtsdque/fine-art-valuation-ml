@@ -122,4 +122,126 @@ Each answer earns one point for each of these:
 
 ## Grading and feedback
 
-*To be added after you answer.*
+*Graded 24 December 2026.*
+
+### Score: 8.5 / 22
+
+| Part | Phase 0 | Phase 1 | Phase 2 |
+|---|---|---|---|
+| A: Multiple choice | 8 / 10 | 9 / 10 | **7 / 10** |
+| B: Short response | 5 / 12 | 4.5 / 12 | **1.5 / 12** |
+
+**What went well.** Question 1 was about taking the premium off before comparing a price with its estimate. You had missed that idea in both earlier quizzes. This time it had two tiers, and you got it. You also got questions 6, 8 and 9 right, and all three are about not using information from the future. That's the hardest idea in this phase.
+
+**What didn't.** Part B. Some of that is on the quiz: each question asked for three or four things at once, after a phase with six technical steps. From now on you'll get one or two small questions after each step, while it's fresh, instead of everything at the end.
+
+---
+
+### Part A
+
+| Q | You | Correct | |
+|---|---|---|---|
+| 1 | B | B | ✓ |
+| 2 | B | **D** | ✗ |
+| 3 | C | C | ✓ |
+| 4 | D | **A** | ✗ |
+| 5 | C | C | ✓ |
+| 6 | B | B | ✓ |
+| 7 | D | D | ✓ |
+| 8 | A | A | ✓ |
+| 9 | D | D | ✓ |
+| 10 | C | **B** | ✗ |
+
+**Q2: what would you see if it were wrong?** Auctioneers take bids in round steps, so about 94% of real hammer prices are round. Prices with the premium still in them are round about 23% of the time, by luck. Your schedule gave 24%. That's what a *wrong* schedule produces. Before trusting a result, ask what pure luck would have given.
+
+**Q4: you found the 8%, but it's the total.** $180,000 ÷ 1.67 = about $107,800 in 1990 money. That's a gain of 8% over the whole 20 years, or roughly **0.4% a year**. The price rose 80%, and inflation ate nearly all of it. (Answer B, 80% − 67% = 13%, is the common slip: growth rates divide, they don't subtract.)
+
+**Q10: "typical" means half, not all.** Half the hammer prices land within a factor of 1.30 of the estimate, and half miss by more. The range runs from $100,000 ÷ 1.30 = $77,000 to $100,000 × 1.30 = $130,000. It isn't $70,000, because we divide rather than subtract.
+
+---
+
+### Part B
+
+None of these needs machine learning. Each is a common-sense question about evidence, and each has a finance twin.
+
+**Q11: The year Christie's never failed (0.5 / 3)**
+
+*What you got right:* the crisis year, and that the record makes lots look sold.
+
+*The full answer:*
+
+- *(Claim)* The model would learn "Christie's in 2008 means sold".
+- *(Why)* Failures did happen. The source just didn't write them down. The score still looks good because the test data has the same hole: a model that always says "sold" is right on 99.4% of those lots.
+- *(Our data)* A year later, once failures were recorded, 20% of Christie's lots went unsold. So the model would tell today's seller that a sale is nearly certain, when about one lot in five fails.
+
+*Finance twin:* a loan book where nobody recorded the defaults in 2008. A credit model trained on it would say that lending in a crisis is safe.
+
+**Q12: "Art returns 4.7% above inflation" (1 / 3)**
+
+*What you got right:* fees and insurance. **Both are correct reasons**, so there was no need to apologise for this one. A third is survivorship: people tend to resell what has gone up.
+
+*What was missing:* how much the fees matter. In today's money:
+
+| Step | Amount |
+|---|---:|
+| Hammer price when bought | $100,000 |
+| Paid, with the 25% premium | **$125,000** |
+| Hammer after 10 years at 4.7% a year | $158,300 |
+| Received, after the 10% commission | **$142,500** |
+| Gain over ten years | $17,500, or **14%** |
+| Gain per year | **about 1.3%** |
+
+The market made 4.7% a year. The collector made 1.3%, before insurance and storage. At these fees it takes about **seven years just to break even**.
+
+*Finance twin:* a fund's return before and after fees, with a 25% charge to get in.
+
+**Q13: Burned (0 / 3)**
+
+This one is hard, and professionals argue about it.
+
+- *The failure causes it:* the trade remembers. Buyers see that nobody wanted it last time and stay away.
+- *It doesn't:* the painting was weaker, or its owner greedier, all along. That caused both failures.
+- *What to compare:* paintings that are alike in everything except the failure.
+
+We tried it, and the answer surprised us:
+
+| Where it came back | Failed last time | Sold last time |
+|---|---:|---:|
+| Christie's, Sotheby's, Phillips | 73% sold | 74% sold |
+| Smaller houses | 49% sold | 61% sold |
+
+At the big three there is almost no difference. But more than half of the failed paintings come back at *smaller* houses, against a fifth of the others, and everything sells less often there. Comparing similar houses, sale types and estimates shrinks the gap from about 11 points to 6 or 7. So "burned" is partly real and partly about where the painting ends up.
+
+*Finance twin:* companies that cut their dividend do badly afterwards. Did the cut hurt them, or were they already in trouble?
+
+**Q14: Spot the leak (0 / 3)**
+
+You already knew this one: it's the idea behind questions 6, 8 and 9. For each feature, ask one thing: **could I have known this number on 14 May 2012?**
+
+- **(a) The artist's average price in 2012: leaks.** The year wasn't over, and the average contains this very sale. *Fix:* use the years before, stopping 30 days ahead. Take Gerhard Richter: 64 of his 87 paintings sold in 2012 came after mid-April.
+- **(b) Museum shows on Wikipedia today: leaks.** It includes every show since 2012, and artists often get more shows *because* their prices rose. *Fix:* count only shows that had opened by April 2012.
+- **(c) An evening sale: safe.** The catalogue says so weeks before. It also tells you the specialists rated the work highly, so treat it as an opinion, like the estimate.
+
+*Finance twin:* a 2012 trading decision that uses the year's closing price.
+
+**Q15: Reflection (ungraded).** That's the right lesson to take. The source did handle it badly, and so did we: our first check compared the authors' labels with themselves. "Who says so, and could the check have failed?" is worth asking of any dataset.
+
+---
+
+### A second go (ungraded)
+
+One idea each. One sentence is enough.
+
+1. A database of companies lists no bankruptcies for 2008. What would a model trained on it believe?
+2. Same painting and same fees as Q12, but sold after 3 years. Does the collector gain or lose?
+3. A house is relisted at a lower price and still doesn't sell. Give one reason that is about the listing's history, and one that is about the house.
+4. We want to use the number of Instagram followers an artist has today to value a 2012 sale. Safe, or a leak?
+
+---
+
+### Concepts to carry forward
+
+- **Could I have known this at the time?** The one-question leak test (every phase).
+- **What would luck give?** Compare any score with a baseline first (Phase 3).
+- **Alike except for one thing:** the way to tell a cause from a coincidence (Phase 5).
+- **Growth rates divide:** real gain = price ratio ÷ inflation ratio (Phase 4).
