@@ -53,8 +53,9 @@ src/fineart/     The Python package
   profiling/     Raw-data profiling (writes reports/)
   db/            Database schema, mapping tables (seeds/), loaders (sql/), Phase 2
                  derived tables (sql/derive/) and build
+  index/         The market index, and a pretend market to test it on
 notebooks/       Runnable walkthroughs of the database (open in VS Code or Jupyter)
-tests/           Tests that build a small sample database; no real data needed
+tests/           Tests on a small sample database and pretend markets; no real data needed
 data/            Local data folders (contents not committed; see data/README.md)
 reports/         Generated reports (aggregates only)
 ```
@@ -73,10 +74,11 @@ uv run python -m fineart.ingest.download --stage phase2
 uv run python -I -m fineart.profiling.profile_raw
 uv run python -I -m fineart.profiling.audit_lee_features
 uv run python -I -m fineart.db.build
+uv run python -I -m fineart.index.build
 uv run pytest
 ```
 
-The downloads are about 150 MB from figshare and the Getty, plus 1.4 MB of macroeconomic data (JST and FRED), with licences listed in [DATA_SOURCES.md](DATA_SOURCES.md). The build writes `data/processed/fineart.duckdb` and a summary in [reports/db_build_summary.md](reports/db_build_summary.md).
+The downloads are about 150 MB from figshare and the Getty, plus 1.4 MB of macroeconomic data (JST and FRED), with licences listed in [DATA_SOURCES.md](DATA_SOURCES.md). The build writes `data/processed/fineart.duckdb` and a summary in [reports/db_build_summary.md](reports/db_build_summary.md). The index goes to [reports/market_index.md](reports/market_index.md).
 
 ## Data policy
 

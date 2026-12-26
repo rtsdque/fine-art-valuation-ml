@@ -13,8 +13,8 @@
 | Step | What | The one idea it teaches | Status |
 |---|---|---|---|
 | 3.1 | Look at the data: how prices are spread, and what moves with them ([third notebook](../notebooks/03_what_moves_a_price.ipynb)) | Why art prices are read in multiples, not dollars | ✅ Done |
-| 3.2 | **Like-for-like index**, auctions 1985–2013: every sale, adjusted for artist, size, material code and house | Regression as a machine for "alike in everything else" | Next |
-| 3.3 | **Repeat-sales index**, auctions 1985–2013: the same painting, sold twice | Letting each painting be its own comparison | |
+| 3.2 | **Like-for-like index**, auctions 1985–2013: every sale, adjusted for artist, size, material code and house ([fourth notebook](../notebooks/04_the_market_index.ipynb)) | Regression as a machine for "alike in everything else" | ✅ Done |
+| 3.3 | **Repeat-sales index**, auctions 1985–2013: the same painting, sold twice | Letting each painting be its own comparison | Next |
 | 3.4 | Why the two disagree, and which to trust | Survivorship, measured instead of just named | |
 | 3.5 | **Dealers' index**, 1883–1970: Goupil and Knoedler | How far an old ledger can be pushed | |
 | 3.6 | Use it: parts of the market side by side, and art against stocks, bonds, houses and interest rates | Return against risk | |
@@ -88,6 +88,43 @@ What's left isn't purely the house either, because it also picks each artist's b
 So a chart of yearly medians, the kind often quoted in the press, mixes two things: what happened to prices, and what people chose to sell. The index has to separate them.
 
 **A correction to the plan.** It said the auction index would adjust for *surface* (canvas, panel, board). The auction data doesn't record surfaces, only an unexplained material code, so 3.2 uses that code instead. The uncertainty trial above had no surface in it either, so its margins stand.
+
+## 3.2 The like-for-like index ✅
+
+Built by `src/fineart/index`, with every year in [reports/market_index.md](../reports/market_index.md). The [fourth notebook](../notebooks/04_the_market_index.ipynb) walks through it, one puzzle at a time.
+
+![The like-for-like index, 1985 to 2013, with its 95% margin and the typical price](figures/04_market_index.png)
+
+**How it works.** A regression splits every price into parts that multiply together: the artist, the size, the material, the house and the year. What it gives to the year is the market. It uses 24,848 sales by 462 artists; 459 sales without a recorded size are left out.
+
+**What it says**, after inflation:
+
+- **6.7% a year from 1985 to 2013** (95% margin: 5.4% to 8.0%).
+- **The start date changes everything.** From 1990, the top of the boom, it's 0.6% a year, and the margin includes zero.
+- **The 1990s crash was worse than 2009.** Prices lost 65% from 1990 to 1996, and took until about 2006 to climb back. From 2008 to 2009 they lost 29%.
+
+**Making it fair, one step at a time:**
+
+| Held alike | 2008 to 2009 | Per year, 1985–2013 |
+|---|---:|---:|
+| Nothing (the typical price) | −46% | +3.8% |
+| + the artist | −32% | +5.7% |
+| + the size | −32% | +6.1% |
+| + the material | −31% | +6.2% |
+| + the house | **−29%** | **+6.7%** |
+
+The same correction shrinks the crash and *raises* the long-run growth. In 2009 the expensive artists stayed away, so the typical price fell too far. Over 28 years the number of artists sold each year grew from 42 to 283. Most of the newcomers were cheaper, which held the typical price back while the market rose.
+
+**Why we believe it:**
+
+- **A pretend market.** In 40 invented markets with a known answer, the 95% margins contained the truth 96% of the time. Where prices really fell 42%, the index said 43% and the typical price said 67%.
+- **Fixed in advance.** The method and its stress tests were committed before the first run on real sales.
+- **Built twice.** A second version, with a separate column for every artist, matches it to 12 decimal places.
+- **Five changes of method** give 5.6% to 6.8% a year. The lowest holds evening and day sales alike too. Sale names rarely say which it was in the 1980s, so that version partly measures record-keeping.
+
+**The margins allow for one artist's sales moving together**, so they're wider than in the trial: 28% at most, within the 33% rule. No years had to be merged.
+
+**What to be careful about.** 6.7% is well above the 3.97% that Renneboog and Spaenjers found for 1957–2007. The years and artists differ, but so may the artists' luck: ours may be the ones who made it. The index also counts part of each artist's rise to fame as "the market". Step 3.4 takes this on. And it's the market's return, not an owner's, because fees come out of that.
 
 ## Not in this phase
 

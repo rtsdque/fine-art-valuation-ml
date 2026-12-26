@@ -64,7 +64,7 @@ class Index:
             - 2 * self.covariance.loc[start, end]
         )
         margin = Z95 * np.sqrt(variance)
-        return tuple(np.expm1((change + m) / (end - start)) for m in (0, -margin, margin))
+        return tuple(float(np.expm1((change + m) / (end - start))) for m in (0, -margin, margin))
 
 
 def like_for_like(sales: pd.DataFrame, same: tuple = EVERYTHING, base: int = BASE_YEAR) -> Index:
@@ -97,6 +97,9 @@ def like_for_like(sales: pd.DataFrame, same: tuple = EVERYTHING, base: int = BAS
         # answer as a separate price level for each of 470 artists, much faster.
         x = x - x.groupby(sales["artist"]).transform("mean")
         y = y - y.groupby(sales["artist"]).transform("mean")
+        # Something that never varies within an artist (a material only one of them uses) can't be
+        # told apart from the artist, and has nothing to say about the year.
+        x = x.loc[:, x.abs().max() > 1e-9]
     else:
         x = sm.add_constant(x)
 

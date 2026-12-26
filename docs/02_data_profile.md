@@ -155,7 +155,7 @@ gantt
 
 Two gaps remain, and the write-up will state them plainly:
 
-- **1971–1986:** thin, about 2,800 records across both wings. The long-run index (Model C) will bridge it with published art-market indices and macro data, and say so.
+- **1971–1986:** thin, about 2,800 records across both wings. The long-run index leaves this gap open: joining the two wings would be a guess drawn as a fact (see [Phase 3](05_market_index.md)).
 - **2016 to today:** no open auction data at scale. This is why the [audit](01_data_source_audit.md) frames the project as *a pipeline that an auction house's own records would plug straight into*.
 
 **Modern & Contemporary coverage:** Modern masters (Impressionists through Picasso and Matisse) appear in the Knoedler books up to 1970. Living contemporary artists appear in the Lee data, densely from 1996. That two-wing shape is exactly what Option C planned.
