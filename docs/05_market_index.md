@@ -1,6 +1,6 @@
 # Phase 3: Exploration and the Market Index
 
-*Planned 24 December 2026. This document is the plan now; each section fills in with results as its step lands.*
+*Planned 24 December 2026, approved 25 December. Each section fills in with results as its step lands.*
 
 **The question:** how much did the art market itself rise or fall each year, apart from any one painting?
 
@@ -12,8 +12,8 @@
 
 | Step | What | The one idea it teaches | Status |
 |---|---|---|---|
-| 3.1 | Look at the data: how prices are spread, and what moves with them (a third notebook) | Why art prices are read in multiples, not dollars | Next |
-| 3.2 | **Like-for-like index**, auctions 1985–2013: every sale, adjusted for artist, size, surface and house | Regression as a machine for "alike in everything else" | |
+| 3.1 | Look at the data: how prices are spread, and what moves with them ([third notebook](../notebooks/03_what_moves_a_price.ipynb)) | Why art prices are read in multiples, not dollars | ✅ Done |
+| 3.2 | **Like-for-like index**, auctions 1985–2013: every sale, adjusted for artist, size, material code and house | Regression as a machine for "alike in everything else" | Next |
 | 3.3 | **Repeat-sales index**, auctions 1985–2013: the same painting, sold twice | Letting each painting be its own comparison | |
 | 3.4 | Why the two disagree, and which to trust | Survivorship, measured instead of just named | |
 | 3.5 | **Dealers' index**, 1883–1970: Goupil and Knoedler | How far an old ledger can be pushed | |
@@ -59,12 +59,35 @@ Before planning, we measured how *uncertain* each index would be. We didn't look
 - **An artist's career is not the market.** A painter who goes from unknown to famous raises prices with no help from the market. The like-for-like index can't fully separate the two.
 - **Dealer prices are private**, with the dealer's margin inside. They get their own index and are never mixed with auction prices.
 
-## Decisions for you
+## Decisions, approved 25 December 2026
 
-1. **Two lines with a gap, not one long line (recommended).** The dealers stop in 1970, and from 1971 to 1984 we have only 1,016 auction sales. Only one artist appears in both the dealers' books and the auction data: Pierre Soulages, with eight Knoedler sales from 1966 to 1970. One painter can't connect two markets. Phase 1 suggested bridging the gap with published indexes. That would be a guess drawn as a fact, so the plan is to leave it open and say why.
+1. **Two lines with a gap, not one long line.** The dealers stop in 1970, and from 1971 to 1984 we have only 1,016 auction sales. Only one artist appears in both the dealers' books and the auction data: Pierre Soulages, with eight Knoedler sales from 1966 to 1970. One painter can't connect two markets. Phase 1 suggested bridging the gap with published indexes. That would be a guess drawn as a fact, so it stays open, and we say why.
 2. **One new package: `statsmodels` 0.15** (from PyPI, BSD licence, 11 MB, or about 50 MB with the packages it needs). It's the standard Python library for regression. It gives margins of error and readable result tables, and Phases 4 and 5 use it too.
 
 **No new data is needed.** Stocks, bonds, house prices and interest rates back to the 1890s or earlier are already in the database, from the JST dataset.
+
+## 3.1 What moves a price ✅
+
+Paintings sold up to 2012, in the [third notebook](../notebooks/03_what_moves_a_price.ipynb). It's written as puzzles: guess first, then run the cell.
+
+**Prices need a ruler that multiplies.** The average price is $260,000, but the middle one is $48,000: 82% of paintings sold for less than "average". The top 1% took 31% of all the money. On a log scale, where each step is a multiple, the same prices form a smooth hill. So the index works in multiples, and its "typical price" is the middle of that hill.
+
+**Much of what looks like a house effect is the artist.**
+
+| | All paintings | Same artist |
+|---|---:|---:|
+| Big three against smaller houses | ×5.2 | ×2.0 |
+| Evening sale against day sale | ×7.4 | ×3.7 |
+
+What's left isn't purely the house either, because it also picks each artist's best works. Size matters less than you'd think: twice the area goes with about 1.5 times the price.
+
+**The typical price can fall when no price does.** It dropped 47% from 2008 to 2009. But give every artist one fixed price tag for all years, and it still drops 24%, because fewer expensive artists were on offer. Setting the tags four different ways gave 20% to 24%, or 35% to 44% of the whole fall measured in multiples.
+
+![Typical price by year, with real prices and with every artist's price frozen](figures/03_frozen_prices.png)
+
+So a chart of yearly medians, the kind often quoted in the press, mixes two things: what happened to prices, and what people chose to sell. The index has to separate them.
+
+**A correction to the plan.** It said the auction index would adjust for *surface* (canvas, panel, board). The auction data doesn't record surfaces, only an unexplained material code, so 3.2 uses that code instead. The uncertainty trial above had no surface in it either, so its margins stand.
 
 ## Not in this phase
 
